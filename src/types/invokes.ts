@@ -75,6 +75,7 @@ export enum Invokes {
   FontWeights = 'font_weights',
   MoveFiles = 'move_files',
   PreloadImages = 'preload_images',
+  ReadContentCredentials = 'read_content_credentials',
   ReadExifForPaths = 'read_exif_for_paths',
   RemoveTagForPaths = 'remove_tag_for_paths',
   RenameFiles = 'rename_files',

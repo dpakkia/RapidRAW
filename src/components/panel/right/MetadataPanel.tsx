@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import { Invokes } from '../../../types/invokes';
 import FlagToggles from '../library/FlagToggles';
+import ContentCredentialsSection from './ContentCredentialsSection';
 import { getImageFlag } from '../../../utils/imageFlags';
 import { COLOR_LABELS, Color } from '../../../utils/adjustments';
 import Text from '../../ui/Text';
@@ -874,6 +875,10 @@ export default function MetadataPanel() {
                   </div>
                 </div>
               </div>
+            )}
+
+            {selectedImage && isPhotoFile(selectedImage.path) && (
+              <ContentCredentialsSection path={selectedImage.path} />
             )}
 
             {otherExifEntries.length > 0 && (
