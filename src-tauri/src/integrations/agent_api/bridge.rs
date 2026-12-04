@@ -1,0 +1,144 @@
+//! Bridge from the HTTP server to the React frontend.
+//!
+//! The editor state (adjustments, history, open image) lives in the frontend store, so changes that
+//! must show up live in the window are sent as a Tauri event (`agent-api:request`) to the main
+//! window. The `useAgentApiBridge` hook performs them with the store and answers with
+//! `agent-api:response`, correlated by `id`.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use futures::future::BoxFuture;
+use serde_json::{Value, json};
+use tauri::{AppHandle, Emitter, Listener};
+use tokio::sync::oneshot;
+
+pub const REQUEST_EVENT: &str = "agent-api:request";
+pub const RESPONSE_EVENT: &str = "agent-api:response";
+const MAIN_WINDOW: &str = "main";
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum BridgeError {
+    /// The window did not answer in time (closed, frozen, or the hook is not mounted).
+    Timeout,
+    /// The event could not be delivered.
+    Unavailable(String),
+    /// The frontend answered with an error.
+    Frontend { code: String, message: String },
+}
+
+/// Something that can run an action in the frontend. A trait so the HTTP layer can be tested
+/// without a Tauri window.
+pub trait Frontend: Send + Sync + 'static {
+    fn request(
+        &self,
+        action: &str,
+        args: Value,
+        timeout: Duration,
+    ) -> BoxFuture<'static, Result<Value, BridgeError>>;
+}
+
+type Pending = Arc<Mutex<HashMap<String, oneshot::Sender<Value>>>>;
+
+pub struct TauriFrontend {
+    app: AppHandle,
+    pending: Pending,
+}
+
+impl TauriFrontend {
+    pub fn new(app: AppHandle) -> Arc<Self> {
+        let pending: Pending = Arc::new(Mutex::new(HashMap::new()));
+        let listener_pending = pending.clone();
+        app.listen_any(RESPONSE_EVENT, move |event| {
+            let Ok(payload) = serde_json::from_str::<Value>(event.payload()) else {
+                log::warn!("agent API: unreadable response event");
+                return;
+            };
+            let Some(id) = payload.get("id").and_then(Value::as_str) else {
+                return;
+            };
+            let sender = listener_pending.lock().unwrap().remove(id);
+            if let Some(sender) = sender {
+                let _ = sender.send(payload);
+            }
+        });
+        Arc::new(Self { app, pending })
+    }
+}
+
+impl Frontend for TauriFrontend {
+    fn request(
+        &self,
+        action: &str,
+        args: Value,
+        timeout: Duration,
+    ) -> BoxFuture<'static, Result<Value, BridgeError>> {
+        let id = uuid::Uuid::new_v4().to_string();
+        let (sender, receiver) = oneshot::channel();
+        self.pending.lock().unwrap().insert(id.clone(), sender);
+
+        let payload = json!({ "id": id, "action": action, "args": args });
+        let emitted = self.app.emit_to(MAIN_WINDOW, REQUEST_EVENT, payload);
+        let pending = self.pending.clone();
+
+        Box::pin(async move {
+            if let Err(e) = emitted {
+                pending.lock().unwrap().remove(&id);
+                return Err(BridgeError::Unavailable(e.to_string()));
+            }
+            match tokio::time::timeout(timeout, receiver).await {
+                Ok(Ok(response)) => parse_response(response),
+                Ok(Err(_)) => Err(BridgeError::Unavailable("response channel closed".into())),
+                Err(_) => {
+                    pending.lock().unwrap().remove(&id);
+                    Err(BridgeError::Timeout)
+                }
+            }
+        })
+    }
+}
+
+/// `{ id, ok: true, data }` → `Ok(data)`; `{ id, ok: false, error: { code, message } }` → `Err`.
+pub fn parse_response(response: Value) -> Result<Value, BridgeError> {
+    if response.get("ok").and_then(Value::as_bool) == Some(true) {
+        return Ok(response.get("data").cloned().unwrap_or(Value::Null));
+    }
+    let error = response.get("error");
+    let field = |name: &str, default: &str| {
+        error
+            .and_then(|e| e.get(name))
+            .and_then(Value::as_str)
+            .unwrap_or(default)
+            .to_string()
+    };
+    Err(BridgeError::Frontend {
+        code: field("code", "frontend_error"),
+        message: field("message", "The frontend reported an error."),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_success() {
+        let r = parse_response(json!({"id": "1", "ok": true, "data": {"a": 1}}));
+        assert_eq!(r, Ok(json!({"a": 1})));
+    }
+
+    #[test]
+    fn parses_error_with_defaults() {
+        let r = parse_response(json!({"id": "1", "ok": false, "error": {"code": "no_image"}}));
+        assert_eq!(
+            r,
+            Err(BridgeError::Frontend {
+                code: "no_image".into(),
+                message: "The frontend reported an error.".into()
+            })
+        );
+        let r = parse_response(json!({"id": "1"}));
+        assert!(matches!(r, Err(BridgeError::Frontend { code, .. }) if code == "frontend_error"));
+    }
+}
