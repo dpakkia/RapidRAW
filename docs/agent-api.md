@@ -179,6 +179,8 @@ answers with `image/jpeg` instead.
     the window. Without `wait` → `{ started, paths, folder, format, expectedFiles }`; with `wait`
     (max 600 s) → `{ started, result }`.
 - `GET /v1/export/status` → `{ status, progress, destination, exportedCount, skippedCount, error }`
+  (the window resets a finished export to `idle` after 5 s: until the next export starts, the
+  route keeps reporting its final `success`/`error`/`cancelled` state, with `finishedAt` in epoch ms)
   (`status`: `idle`, `exporting`, `cancelling`, `success`, `error`, `cancelled`).
 - `POST /v1/export/cancel`.
 

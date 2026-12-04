@@ -38,6 +38,7 @@ import { globalImageCache } from '../utils/ImageLRUCache';
 import { createSubMask, hasAiSubMasks, stripAiMaskResults } from '../utils/maskUtils';
 import { getRelativeWhiteBalance, withRelativeWhiteBalance } from '../utils/whiteBalance';
 import ranges from './adjustmentRanges.json';
+import { FinishedExport, reportExportStatus, trackExport } from './exportStatus';
 import {
   PatchError,
   Schema,
@@ -146,17 +147,26 @@ const getSchemas = () => {
 
 let revision = 0;
 let unsubscribeRevision: (() => void) | null = null;
+// Final state of the last export: the window resets it to "idle" after 5 s (see exportStatus.ts).
+let lastFinishedExport: FinishedExport | null = null;
+let unsubscribeExport: (() => void) | null = null;
 
 export const startRevisionTracking = () => {
   unsubscribeRevision?.();
+  unsubscribeExport?.();
   unsubscribeRevision = useEditorStore.subscribe((state, prev) => {
     if (state.adjustments !== prev.adjustments || state.selectedImage?.path !== prev.selectedImage?.path) {
       revision += 1;
     }
   });
+  unsubscribeExport = useProcessStore.subscribe((state, prev) => {
+    lastFinishedExport = trackExport(prev.exportState, state.exportState, lastFinishedExport, Date.now());
+  });
   return () => {
     unsubscribeRevision?.();
     unsubscribeRevision = null;
+    unsubscribeExport?.();
+    unsubscribeExport = null;
   };
 };
 
@@ -900,17 +910,7 @@ const exportImages = async (args: Args) => {
   return { started: true, paths, folder: args.folder, format: args.format, expectedFiles };
 };
 
-const exportStatus = () => {
-  const { exportState } = useProcessStore.getState();
-  return {
-    status: exportState.status,
-    progress: exportState.progress,
-    destination: exportState.destination ?? null,
-    exportedCount: exportState.exportedCount ?? null,
-    skippedCount: exportState.skippedCount ?? null,
-    error: exportState.errorMessage || null,
-  };
-};
+const exportStatus = () => reportExportStatus(useProcessStore.getState().exportState, lastFinishedExport);
 
 const exportCancel = async () => {
   useProcessStore
