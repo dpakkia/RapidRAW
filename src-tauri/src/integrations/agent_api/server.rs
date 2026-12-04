@@ -13,7 +13,7 @@ use hyper::header::{
 };
 use hyper::service::service_fn;
 use hyper::{Request, Response, StatusCode};
-use hyper_util::rt::TokioIo;
+use hyper_util::rt::{TokioIo, TokioTimer};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
@@ -24,6 +24,13 @@ use super::bridge::{BridgeError, Frontend};
 
 pub const API_VERSION: u32 = 2;
 pub const MAX_BODY_BYTES: usize = 64 * 1024;
+/// Open connections at once. Anyone on the machine (any user) can connect before the token is
+/// checked, so idle connections must not be able to use up the app's file descriptors (a Finder
+/// launch has a soft limit of 256): extra connections are closed at once.
+pub const MAX_CONNECTIONS: usize = 32;
+/// A connection that does not send complete request headers in time (new or idle keep-alive) is
+/// closed, so a stalled client cannot hold a slot.
+pub const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub struct Ctx {
     pub token: String,
@@ -60,6 +67,17 @@ impl Ctx {
 
 /// Accepts connections until the listener fails. One task per connection.
 pub async fn serve(listener: TcpListener, ctx: Arc<Ctx>) {
+    serve_with_limits(listener, ctx, MAX_CONNECTIONS, HEADER_READ_TIMEOUT).await
+}
+
+/// `serve` with explicit limits (tests use small ones).
+pub async fn serve_with_limits(
+    listener: TcpListener,
+    ctx: Arc<Ctx>,
+    max_connections: usize,
+    header_read_timeout: Duration,
+) {
+    let slots = Arc::new(Semaphore::new(max_connections));
     loop {
         let (stream, _) = match listener.accept().await {
             Ok(conn) => conn,
@@ -69,10 +87,18 @@ pub async fn serve(listener: TcpListener, ctx: Arc<Ctx>) {
                 continue;
             }
         };
+        let Ok(slot) = slots.clone().try_acquire_owned() else {
+            log::warn!("agent API: too many connections, closing a new one");
+            drop(stream);
+            continue;
+        };
         let ctx = ctx.clone();
         tokio::spawn(async move {
+            let _slot = slot;
             let service = service_fn(move |req| handle(ctx.clone(), req));
             if let Err(e) = hyper::server::conn::http1::Builder::new()
+                .timer(TokioTimer::new())
+                .header_read_timeout(header_read_timeout)
                 .serve_connection(TokioIo::new(stream), service)
                 .await
             {

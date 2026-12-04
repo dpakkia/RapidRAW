@@ -11,7 +11,7 @@ use tokio::net::{TcpListener, TcpStream};
 
 use super::backend::Backend;
 use super::bridge::{BridgeError, Frontend};
-use super::server::{Ctx, MAX_BODY_BYTES, serve};
+use super::server::{Ctx, HEADER_READ_TIMEOUT, MAX_BODY_BYTES, MAX_CONNECTIONS, serve_with_limits};
 
 const TOKEN: &str = "abababababababababababababababababababababababababababababababab";
 
@@ -124,6 +124,14 @@ impl Drop for Server {
 
 /// A temp dir with `photos/a.jpg`, `photos/notes.txt`, `look.cube` and an `exports/` root.
 async fn start(respond: Responder) -> Server {
+    start_limited(respond, MAX_CONNECTIONS, HEADER_READ_TIMEOUT).await
+}
+
+async fn start_limited(
+    respond: Responder,
+    max_connections: usize,
+    header_read_timeout: Duration,
+) -> Server {
     let dir = std::env::temp_dir().join(format!("agent-api-http-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     let dir = dir.canonicalize().unwrap();
@@ -148,7 +156,12 @@ async fn start(respond: Responder) -> Server {
         backend.clone(),
         vec![dir.join("exports")],
     ));
-    tokio::spawn(serve(listener, ctx));
+    tokio::spawn(serve_with_limits(
+        listener,
+        ctx,
+        max_connections,
+        header_read_timeout,
+    ));
     Server {
         port,
         frontend,
@@ -290,6 +303,43 @@ async fn every_route_requires_token_host_and_no_origin() {
         s.frontend.actions().is_empty(),
         "frontend must not be reached"
     );
+}
+
+/// Reads until the server closes the connection; panics if it stays open longer than `within`.
+async fn closed_by_server(stream: &mut TcpStream, within: Duration) {
+    let mut buf = [0u8; 1024];
+    tokio::time::timeout(within, async {
+        loop {
+            match stream.read(&mut buf).await {
+                Ok(0) | Err(_) => break,
+                Ok(_) => {}
+            }
+        }
+    })
+    .await
+    .expect("the server should have closed the connection");
+}
+
+#[tokio::test]
+async fn idle_connections_are_capped_and_timed_out() {
+    // Regression: unauthenticated idle connections were kept forever, so any local process (of
+    // any user) could use up the app's file descriptors ("Too many open files" when opening photos).
+    let s = start_limited(Box::new(editor), 2, Duration::from_millis(300)).await;
+    let mut idle1 = TcpStream::connect(("127.0.0.1", s.port)).await.unwrap();
+    let mut idle2 = TcpStream::connect(("127.0.0.1", s.port)).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+
+    // Every slot is taken: a new connection is closed at once instead of holding a descriptor.
+    let mut extra = TcpStream::connect(("127.0.0.1", s.port)).await.unwrap();
+    closed_by_server(&mut extra, Duration::from_millis(250)).await;
+
+    // Connections that never send complete headers are closed after the header timeout.
+    closed_by_server(&mut idle1, Duration::from_secs(3)).await;
+    closed_by_server(&mut idle2, Duration::from_secs(3)).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+
+    // The slots are free again for the real client.
+    assert_eq!(get(&s, "/v1/status").await.status, 200);
 }
 
 #[tokio::test]
