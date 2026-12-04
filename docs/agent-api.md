@@ -23,6 +23,7 @@ Off by default. Start the app with:
 ```sh
 RAPIDRAW_AGENT_API=1 \
 RAPIDRAW_AGENT_EXPORT_ROOTS="$HOME/Pictures/RapidRAW Agent" \
+RAPIDRAW_AGENT_LIBRARY_ROOTS="$HOME/Pictures:/Volumes/Work/Shoots" \
 "/path/to/RapidRAW Agent.app/Contents/MacOS/RapidRAW"
 ```
 
@@ -31,10 +32,13 @@ RAPIDRAW_AGENT_EXPORT_ROOTS="$HOME/Pictures/RapidRAW Agent" \
 | `RAPIDRAW_AGENT_API` | `1`/`true`/`yes`/`on` enables the API. Anything else: nothing listens. |
 | `RAPIDRAW_AGENT_API_PORT` | Port, default 17356. |
 | `RAPIDRAW_AGENT_EXPORT_ROOTS` | Folders (separated like `PATH`) the agent may export into. Default `~/Pictures/RapidRAW Agent` (must exist). |
+| `RAPIDRAW_AGENT_LIBRARY_ROOTS` | Folders (separated like `PATH`) whose photos, sub-folders and LUT files the agent may name. Default `~/Pictures`; the export roots are always added. Paths elsewhere → 403 `path_not_allowed`. |
 
 At every start the app writes, in its config dir (`~/Library/Application Support/<identifier>/` on
 macOS, mode 0600): `agent-api.token` (new random 256-bit token) and
-`agent-api.json` (`{ baseUrl, port, pid, tokenFile, version, apiVersion, exportRoots }`).
+`agent-api.json` (`{ baseUrl, port, pid, tokenFile, version, apiVersion, exportRoots, libraryRoots }`).
+Both files from a previous run are deleted before the port is opened, so a failed start leaves no
+stale address behind; clients should still check that `pid` is alive.
 
 ## Security
 
@@ -43,8 +47,13 @@ macOS, mode 0600): `agent-api.token` (new random 256-bit token) and
   `localhost:<port>` (DNS rebinding guard) → else 403. No CORS headers.
 - Bodies: JSON only (`Content-Type: application/json`; an empty body counts as `{}`), max 64 KiB.
   Unknown fields are refused, so typos do not pass silently.
+- Connections: at most 32 at once (extra ones are closed at once) and request headers must arrive
+  within 10 s, so idle connections from other local processes cannot use up the app's file
+  descriptors.
 - Paths: absolute, no `.`/`..` segments, no NUL, must exist and be of the right kind (photo, folder,
-  LUT file). Exports only inside the export roots, checked after resolving links, and the folder is
+  LUT file), and must resolve (links followed) inside the library roots → else 403
+  `path_not_allowed`. LUTs listed by `GET /v1/luts` are allowed wherever they are. Without a path,
+  routes act on the photo or folder open in the window, wherever it is (the user chose it). Exports only inside the export roots, checked after resolving links, and the folder is
   created only after the check. File names come from the app's default template (no agent-supplied
   template).
 - No route runs commands or fetches URLs. One preview render at a time.
@@ -71,7 +80,7 @@ answers with `image/jpeg` instead.
 |---|---|
 | 400 | `invalid_args`, `invalid_json`, `invalid_path`, `unknown_adjustment`, `out_of_range` |
 | 401 | `unauthorized` |
-| 403 | `origin_not_allowed`, `bad_host`, `export_folder_not_allowed` |
+| 403 | `origin_not_allowed`, `bad_host`, `export_folder_not_allowed`, `path_not_allowed` |
 | 404 | `not_found` (route, mask or preset) |
 | 405 / 413 / 415 | `method_not_allowed` / `body_too_large` / `unsupported_media_type` |
 | 409 | `no_image`, `image_not_ready`, `revision_conflict`, `busy` (export running), `no_folder`, `superseded` |
@@ -84,7 +93,7 @@ answers with `image/jpeg` instead.
 
 ### Status and schema
 
-- `GET /v1/status` — app version; `agentApi { apiVersion, port, exportRoots }`; `frontend`
+- `GET /v1/status` — app version; `agentApi { apiVersion, port, exportRoots, libraryRoots }`; `frontend`
   (`ok`, `unreachable` after 2 s, `unavailable`); `image { path, state, isRaw, width, height }` or
   null; `revision`; `library { currentFolder, loading, imageCount, view }`;
   `history { index, length, label }`; `export { status, progress, error }`;

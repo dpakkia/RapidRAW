@@ -59,6 +59,8 @@ impl Frontend for FakeFrontend {
 #[derive(Default)]
 struct FakeBackend {
     calls: Mutex<Vec<(String, Value)>>,
+    /// Extra entries of `list_luts`.
+    luts: Mutex<Vec<Value>>,
 }
 
 fn test_jpeg(width: u32, height: u32) -> Vec<u8> {
@@ -103,9 +105,9 @@ impl Backend for FakeBackend {
         )
     }
     fn list_luts(&self) -> BoxFuture<'static, Result<Value, String>> {
-        Box::pin(
-            async move { Ok(json!([{"name": "Film", "path": "/l/film.cube", "isBuiltIn": true}])) },
-        )
+        let mut luts = vec![json!({"name": "Film", "path": "/l/film.cube", "isBuiltIn": true})];
+        luts.extend(self.luts.lock().unwrap().iter().cloned());
+        Box::pin(async move { Ok(json!(luts)) })
     }
 }
 
@@ -132,6 +134,16 @@ async fn start_limited(
     max_connections: usize,
     header_read_timeout: Duration,
 ) -> Server {
+    start_with(respond, max_connections, header_read_timeout, &[]).await
+}
+
+/// `library`: sub-folders of the temp dir used as library roots (empty: the whole temp dir).
+async fn start_with(
+    respond: Responder,
+    max_connections: usize,
+    header_read_timeout: Duration,
+    library: &[&str],
+) -> Server {
     let dir = std::env::temp_dir().join(format!("agent-api-http-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     let dir = dir.canonicalize().unwrap();
@@ -155,6 +167,11 @@ async fn start_limited(
         frontend.clone(),
         backend.clone(),
         vec![dir.join("exports")],
+        if library.is_empty() {
+            vec![dir.clone()]
+        } else {
+            library.iter().map(|sub| dir.join(sub)).collect()
+        },
     ));
     tokio::spawn(serve_with_limits(
         listener,
@@ -796,4 +813,86 @@ async fn export_is_confined_to_the_export_roots() {
     assert_eq!(sent["longEdge"], 2048);
     assert_eq!(sent["onConflict"], "createUnique");
     assert!(inside.is_dir());
+}
+
+#[tokio::test]
+async fn paths_outside_the_library_roots_are_refused() {
+    // Regression: the agent could preview any photo on the disk and rewrite the sidecar (rating,
+    // reject flag, adjustments) of any photo, e.g. when steered by a prompt injection.
+    let s = start_with(
+        Box::new(editor),
+        MAX_CONNECTIONS,
+        HEADER_READ_TIMEOUT,
+        &["photos", "exports"],
+    )
+    .await;
+    let other = s.dir.join("other");
+    std::fs::create_dir_all(&other).unwrap();
+    std::fs::write(other.join("b.jpg"), b"x").unwrap();
+    let secret = other.join("b.jpg").to_string_lossy().into_owned();
+    let other_dir = other.to_string_lossy().into_owned();
+    let lut = s.dir.join("look.cube").to_string_lossy().into_owned();
+    let export_dir = s.dir.join("exports").to_string_lossy().into_owned();
+
+    for (route, body) in [
+        ("/v1/library/open", json!({"folder": other_dir})),
+        ("/v1/library/images", json!({"folder": other_dir})),
+        ("/v1/library/select", json!({"path": secret})),
+        (
+            "/v1/library/metadata",
+            json!({"paths": [photo(&s), secret], "rating": 1}),
+        ),
+        ("/v1/adjustments/copy", json!({"to": [secret]})),
+        (
+            "/v1/adjustments/copy",
+            json!({"from": secret, "to": [photo(&s)]}),
+        ),
+        ("/v1/preview", json!({"path": secret})),
+        ("/v1/lut/apply", json!({"path": lut})),
+        (
+            "/v1/export",
+            json!({"paths": [secret], "folder": export_dir}),
+        ),
+    ] {
+        let r = post(&s, route, body.clone()).await;
+        assert_eq!(r.status, 403, "{route} {body}");
+        assert_eq!(r.json()["error"]["code"], "path_not_allowed", "{route}");
+    }
+    assert!(
+        s.frontend.actions().is_empty(),
+        "{:?}",
+        s.frontend.actions()
+    );
+    assert!(s.backend.calls.lock().unwrap().is_empty());
+
+    // A link inside a root that points outside does not help.
+    #[cfg(unix)]
+    {
+        let link = s.dir.join("photos/link.jpg");
+        std::os::unix::fs::symlink(other.join("b.jpg"), &link).unwrap();
+        let r = post(&s, "/v1/library/select", json!({"path": link})).await;
+        assert_eq!(r.status, 403);
+    }
+
+    // Inside the roots everything still works; a LUT listed by RapidRAW is allowed anywhere.
+    assert_eq!(
+        post(&s, "/v1/library/select", json!({"path": photo(&s)}))
+            .await
+            .status,
+        200
+    );
+    s.backend
+        .luts
+        .lock()
+        .unwrap()
+        .push(json!({"name": "Look", "path": lut, "isBuiltIn": false}));
+    assert_eq!(
+        post(&s, "/v1/lut/apply", json!({"path": lut})).await.status,
+        200
+    );
+    let status = get(&s, "/v1/status").await.json();
+    assert_eq!(
+        status["data"]["agentApi"]["libraryRoots"][0],
+        s.dir.join("photos").to_string_lossy().as_ref()
+    );
 }

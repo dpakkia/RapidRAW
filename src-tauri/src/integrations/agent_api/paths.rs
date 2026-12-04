@@ -1,14 +1,19 @@
 //! Validation of every path that reaches the agent API.
 //!
 //! Inputs must be absolute, free of `..`/`.` components and NUL bytes, and point to something that
-//! exists. Reads accept any existing photo or folder (the agent may open what the user could open);
-//! writes (export) are confined to the export roots chosen when the app was started.
+//! exists. Photos, folders and LUT files the agent names must also resolve (links followed) inside
+//! the library roots chosen when the app was started, because the agent can be steered by what it
+//! reads (file names, photo contents): it must not be able to look at, or rewrite the sidecars of,
+//! every photo on the disk. Writes (export) are confined to the export roots.
 
 use std::path::{Component, Path, PathBuf};
 
 pub const ENV_EXPORT_ROOTS: &str = "RAPIDRAW_AGENT_EXPORT_ROOTS";
 /// Default export root under the user's home when `RAPIDRAW_AGENT_EXPORT_ROOTS` is not set.
 pub const DEFAULT_EXPORT_SUBDIR: &str = "Pictures/RapidRAW Agent";
+pub const ENV_LIBRARY_ROOTS: &str = "RAPIDRAW_AGENT_LIBRARY_ROOTS";
+/// Default library root under the user's home when `RAPIDRAW_AGENT_LIBRARY_ROOTS` is not set.
+pub const DEFAULT_LIBRARY_SUBDIR: &str = "Pictures";
 const MAX_PATH_LEN: usize = 4096;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -127,6 +132,55 @@ pub fn export_roots_from_env(value: Option<&str>, home: Option<&Path>) -> Vec<Pa
     }
 }
 
+/// Library roots from `RAPIDRAW_AGENT_LIBRARY_ROOTS` (separated like `PATH`), else `~/Pictures`.
+/// The export roots are always added, so the agent can look at what it exported.
+/// Relative or `..` entries are ignored.
+pub fn library_roots_from_env(
+    value: Option<&str>,
+    home: Option<&Path>,
+    export_roots: &[PathBuf],
+) -> Vec<PathBuf> {
+    let mut roots: Vec<PathBuf> = match value.map(str::trim).filter(|v| !v.is_empty()) {
+        Some(list) => std::env::split_paths(list)
+            .filter_map(|p| clean_absolute(&p.to_string_lossy()).ok())
+            .collect(),
+        None => home
+            .map(|h| vec![h.join(DEFAULT_LIBRARY_SUBDIR)])
+            .unwrap_or_default(),
+    };
+    for root in export_roots {
+        if !roots.contains(root) {
+            roots.push(root.clone());
+        }
+    }
+    roots
+}
+
+/// `path` (a photo without its `?vc=` suffix, a folder or a LUT) resolves, links followed, inside
+/// one of `roots`.
+pub fn inside_roots(path: &str, roots: &[PathBuf]) -> Result<(), PathError> {
+    let base = path.split_once("?vc=").map_or(path, |(base, _)| base);
+    let canonical = Path::new(base)
+        .canonicalize()
+        .map_err(|_| PathError(format!("Cannot resolve {base}")))?;
+    let allowed = roots
+        .iter()
+        .filter_map(|root| root.canonicalize().ok())
+        .any(|root| canonical.starts_with(root));
+    if allowed {
+        Ok(())
+    } else {
+        Err(PathError(format!(
+            "{base} is outside the folders the agent may use ({}). Start the app with {ENV_LIBRARY_ROOTS}=<folder>[:<folder>…] to allow more.",
+            roots
+                .iter()
+                .map(|r| r.display().to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )))
+    }
+}
+
 /// Resolves the export folder: absolute, no `..`, inside one of `roots` (after resolving symlinks).
 /// Missing folders inside an existing root are created.
 pub fn export_folder(raw: &str, roots: &[PathBuf]) -> Result<String, PathError> {
@@ -241,6 +295,61 @@ mod tests {
             vec![PathBuf::from("/a"), PathBuf::from("/d")]
         );
         assert!(export_roots_from_env(None, None).is_empty());
+    }
+
+    #[test]
+    fn library_roots_come_from_env_or_home_plus_export_roots() {
+        let home = Path::new("/Users/me");
+        let exports = vec![PathBuf::from("/Users/me/Pictures/RapidRAW Agent")];
+        assert_eq!(
+            library_roots_from_env(None, Some(home), &exports),
+            vec![PathBuf::from("/Users/me/Pictures"), exports[0].clone()]
+        );
+        assert_eq!(
+            library_roots_from_env(Some("/a:rel:/b/../c"), Some(home), &[PathBuf::from("/x")]),
+            vec![PathBuf::from("/a"), PathBuf::from("/x")]
+        );
+        assert_eq!(
+            library_roots_from_env(Some("/a"), None, &[PathBuf::from("/a")]),
+            vec![PathBuf::from("/a")]
+        );
+    }
+
+    #[test]
+    fn paths_must_resolve_inside_the_library_roots() {
+        let root = temp_dir("library");
+        let outside = temp_dir("library-outside");
+        let roots = vec![root.clone()];
+        let photo = root.join("a.jpg");
+        fs::write(&photo, b"x").unwrap();
+        let secret = outside.join("id-card.jpg");
+        fs::write(&secret, b"x").unwrap();
+
+        assert!(inside_roots(&photo.to_string_lossy(), &roots).is_ok());
+        assert!(inside_roots(&format!("{}?vc=2", photo.display()), &roots).is_ok());
+        assert!(inside_roots(&root.to_string_lossy(), &roots).is_ok());
+        let err = inside_roots(&secret.to_string_lossy(), &roots).unwrap_err();
+        assert!(err.0.contains(ENV_LIBRARY_ROOTS), "{err:?}");
+        assert!(inside_roots(&outside.to_string_lossy(), &roots).is_err());
+        assert!(inside_roots(&photo.to_string_lossy(), &[]).is_err());
+        // A sibling folder whose name starts like the root is not inside it.
+        let sibling = PathBuf::from(format!("{}-2", root.display()));
+        fs::create_dir_all(&sibling).unwrap();
+        assert!(inside_roots(&sibling.to_string_lossy(), &roots).is_err());
+
+        // A link inside the root that points outside is refused, for files and folders.
+        #[cfg(unix)]
+        {
+            let file_link = root.join("link.jpg");
+            std::os::unix::fs::symlink(&secret, &file_link).unwrap();
+            assert!(inside_roots(&file_link.to_string_lossy(), &roots).is_err());
+            let dir_link = root.join("elsewhere");
+            std::os::unix::fs::symlink(&outside, &dir_link).unwrap();
+            assert!(inside_roots(&dir_link.join("id-card.jpg").to_string_lossy(), &roots).is_err());
+        }
+        fs::remove_dir_all(root).unwrap();
+        fs::remove_dir_all(outside).unwrap();
+        fs::remove_dir_all(sibling).unwrap();
     }
 
     #[test]

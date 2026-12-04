@@ -249,6 +249,7 @@ async fn status(ctx: &Ctx) -> Value {
             "apiVersion": super::server::API_VERSION,
             "port": ctx.port,
             "exportRoots": ctx.export_roots,
+            "libraryRoots": ctx.library_roots,
         },
         "frontend": frontend,
         "image": field("image"),
@@ -263,13 +264,19 @@ async fn status(ctx: &Ctx) -> Value {
 async fn open_folder(ctx: &Ctx, args: &Args) -> Res {
     only_keys(args, &["folder"])?;
     let folder = paths::existing_dir(&req_str(args, "folder", 4096)?).map_err(path_error)?;
+    in_library(ctx, &folder)?;
     ask(ctx, "open_folder", json!({ "folder": folder }), OPEN_FOLDER).await
 }
 
 async fn list_images(ctx: &Ctx, args: &Args) -> Res {
     only_keys(args, &["folder"])?;
     let folder = match opt_str(args, "folder", 4096)? {
-        Some(folder) => paths::existing_dir(&folder).map_err(path_error)?,
+        Some(folder) => {
+            let folder = paths::existing_dir(&folder).map_err(path_error)?;
+            in_library(ctx, &folder)?;
+            folder
+        }
+        // The folder the user opened in the window: listing it is allowed wherever it is.
         None => {
             let status = ask(ctx, "status", json!({}), QUICK).await?;
             status
@@ -298,6 +305,7 @@ async fn list_images(ctx: &Ctx, args: &Args) -> Res {
 async fn select_image(ctx: &Ctx, args: &Args) -> Res {
     only_keys(args, &["path"])?;
     let path = paths::existing_image(&req_str(args, "path", 4096)?).map_err(path_error)?;
+    in_library(ctx, &path)?;
     ask(ctx, "open_image", json!({ "path": path }), OPEN_IMAGE).await
 }
 
@@ -313,7 +321,7 @@ async fn set_metadata(ctx: &Ctx, args: &Args) -> Res {
             "removeTags",
         ],
     )?;
-    let paths = image_paths(args, "paths")?.ok_or_else(|| bad("\"paths\" is required."))?;
+    let paths = image_paths(ctx, args, "paths")?.ok_or_else(|| bad("\"paths\" is required."))?;
     let mut out = Map::new();
     out.insert("paths".into(), json!(paths));
     if let Some(value) = args.get("rating") {
@@ -358,10 +366,10 @@ async fn set_metadata(ctx: &Ctx, args: &Args) -> Res {
 async fn copy_adjustments(ctx: &Ctx, args: &Args) -> Res {
     only_keys(args, &["from", "to", "keys"])?;
     let from = match opt_str(args, "from", 4096)? {
-        Some(p) => Some(paths::existing_image(&p).map_err(path_error)?),
+        Some(p) => Some(library_image(ctx, &p)?),
         None => None,
     };
-    let to = image_paths(args, "to")?.ok_or_else(|| bad("\"to\" is required."))?;
+    let to = image_paths(ctx, args, "to")?.ok_or_else(|| bad("\"to\" is required."))?;
     let keys = match args.get("keys") {
         None | Some(Value::Null) => None,
         Some(Value::Array(items)) if items.len() <= 200 => Some(
@@ -400,7 +408,7 @@ async fn render_preview(ctx: &Ctx, args: &Args) -> Result<HttpResponse, HttpResp
         .map(|v| v as u8)
         .unwrap_or(preview::DEFAULT_QUALITY);
     let requested = match opt_str(args, "path", 4096)? {
-        Some(p) => Some(paths::existing_image(&p).map_err(path_error)?),
+        Some(p) => Some(library_image(ctx, &p)?),
         None => None,
     };
 
@@ -494,7 +502,22 @@ async fn apply_lut(ctx: &Ctx, args: &Args) -> Res {
     only_keys(args, &["path", "intensity", "expectedRevision"])?;
     let path = match args.get("path") {
         Some(Value::Null) => None,
-        Some(Value::String(p)) => Some(paths::existing_lut(p).map_err(path_error)?),
+        Some(Value::String(p)) => {
+            let lut = paths::existing_lut(p).map_err(path_error)?;
+            // The LUTs RapidRAW lists (built-in and imported) are always allowed.
+            if paths::inside_roots(&lut, &ctx.library_roots).is_err() {
+                let known = ctx.backend.list_luts().await.map_err(internal)?;
+                let listed = known
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|item| item.get("path").and_then(Value::as_str) == Some(lut.as_str()));
+                if !listed {
+                    in_library(ctx, &lut)?;
+                }
+            }
+            Some(lut)
+        }
         _ => {
             return Err(bad(
                 "\"path\" must be a LUT file path, or null to remove the LUT.",
@@ -527,7 +550,7 @@ async fn export(ctx: &Ctx, args: &Args) -> Res {
             "wait",
         ],
     )?;
-    let paths = image_paths(args, "paths")?;
+    let paths = image_paths(ctx, args, "paths")?;
     let folder = paths::export_folder(&req_str(args, "folder", 4096)?, &ctx.export_roots)
         .map_err(|e| error(403, "export_folder_not_allowed", &e.0))?;
     let format = opt_str(args, "format", 8)?.unwrap_or_else(|| "jpeg".into());
@@ -719,7 +742,7 @@ fn opt_revision(args: &Args) -> Result<Option<u64>, HttpResponse> {
     }
 }
 
-fn image_paths(args: &Args, key: &str) -> Result<Option<Vec<String>>, HttpResponse> {
+fn image_paths(ctx: &Ctx, args: &Args, key: &str) -> Result<Option<Vec<String>>, HttpResponse> {
     match args.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Array(items)) if !items.is_empty() && items.len() <= MAX_PATHS => items
@@ -728,7 +751,7 @@ fn image_paths(args: &Args, key: &str) -> Result<Option<Vec<String>>, HttpRespon
                 let raw = item
                     .as_str()
                     .ok_or_else(|| bad(&format!("\"{key}\" must be a list of paths.")))?;
-                paths::existing_image(raw).map_err(path_error)
+                library_image(ctx, raw)
             })
             .collect::<Result<Vec<_>, _>>()
             .map(Some),
@@ -766,6 +789,17 @@ fn tag_list(args: &Args, key: &str) -> Result<Option<Vec<String>>, HttpResponse>
 
 fn bad(message: &str) -> HttpResponse {
     error(400, "invalid_args", message)
+}
+
+/// An existing photo inside the library roots.
+fn library_image(ctx: &Ctx, raw: &str) -> Result<String, HttpResponse> {
+    let path = paths::existing_image(raw).map_err(path_error)?;
+    in_library(ctx, &path)?;
+    Ok(path)
+}
+
+fn in_library(ctx: &Ctx, path: &str) -> Result<(), HttpResponse> {
+    paths::inside_roots(path, &ctx.library_roots).map_err(|e| error(403, "path_not_allowed", &e.0))
 }
 
 fn path_error(e: PathError) -> HttpResponse {

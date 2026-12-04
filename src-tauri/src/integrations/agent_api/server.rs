@@ -40,6 +40,9 @@ pub struct Ctx {
     pub backend: Arc<dyn Backend>,
     /// Folders the agent may export into (see `paths::export_roots_from_env`).
     pub export_roots: Vec<PathBuf>,
+    /// Folders whose photos, sub-folders and LUTs the agent may name (see
+    /// `paths::library_roots_from_env`).
+    pub library_roots: Vec<PathBuf>,
     /// One agent render at a time, so the agent cannot starve the editor's GPU work.
     pub render_slot: Semaphore,
 }
@@ -52,6 +55,7 @@ impl Ctx {
         frontend: Arc<dyn Frontend>,
         backend: Arc<dyn Backend>,
         export_roots: Vec<PathBuf>,
+        library_roots: Vec<PathBuf>,
     ) -> Self {
         Self {
             token,
@@ -60,6 +64,7 @@ impl Ctx {
             frontend,
             backend,
             export_roots,
+            library_roots,
             render_slot: Semaphore::new(1),
         }
     }

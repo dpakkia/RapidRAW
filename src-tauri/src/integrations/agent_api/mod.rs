@@ -3,7 +3,9 @@
 //! Off by default. Enabled only when the app is started with `RAPIDRAW_AGENT_API=1`.
 //! Listens on `127.0.0.1` only (port `RAPIDRAW_AGENT_API_PORT`, default 17356) and requires the
 //! bearer token written at every start to `<app config dir>/agent-api.token` (mode 0600).
-//! Exports are allowed only inside `RAPIDRAW_AGENT_EXPORT_ROOTS` (default `~/Pictures/RapidRAW Agent`).
+//! Exports are allowed only inside `RAPIDRAW_AGENT_EXPORT_ROOTS` (default `~/Pictures/RapidRAW Agent`);
+//! the photos, folders and LUTs the agent names must be inside `RAPIDRAW_AGENT_LIBRARY_ROOTS`
+//! (default `~/Pictures`, plus the export roots).
 //! See `docs/agent-api.md`.
 
 pub mod auth;
@@ -82,6 +84,11 @@ async fn run(app: AppHandle, port: u16) -> Result<(), String> {
         std::env::var(paths::ENV_EXPORT_ROOTS).ok().as_deref(),
         app.path().home_dir().ok().as_deref(),
     );
+    let library_roots = paths::library_roots_from_env(
+        std::env::var(paths::ENV_LIBRARY_ROOTS).ok().as_deref(),
+        app.path().home_dir().ok().as_deref(),
+        &export_roots,
+    );
     let info = json!({
         "baseUrl": format!("http://127.0.0.1:{port}"),
         "port": port,
@@ -90,6 +97,7 @@ async fn run(app: AppHandle, port: u16) -> Result<(), String> {
         "version": version,
         "apiVersion": server::API_VERSION,
         "exportRoots": export_roots,
+        "libraryRoots": library_roots,
     });
     let info_path = config_dir.join(INFO_FILE);
     auth::write_private_file(&info_path, &info.to_string())
@@ -107,6 +115,7 @@ async fn run(app: AppHandle, port: u16) -> Result<(), String> {
         bridge::TauriFrontend::new(app.clone()),
         Arc::new(backend::TauriBackend::new(app.clone())),
         export_roots,
+        library_roots,
     ));
     server::serve(listener, ctx).await;
     Ok(())
