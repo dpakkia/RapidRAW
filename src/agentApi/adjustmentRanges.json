@@ -1,0 +1,468 @@
+{
+  "aiDenoiseAmount": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Details.tsx"
+  },
+  "aiDenoiseDetail": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Details.tsx"
+  },
+  "aiUpscaleDetail": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Details.tsx"
+  },
+  "blacks": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Basic.tsx"
+  },
+  "brightness": {
+    "min": -5,
+    "max": 5,
+    "step": 0.01,
+    "source": "src/components/adjustments/Basic.tsx"
+  },
+  "centré": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Details.tsx"
+  },
+  "chromaticAberrationBlueYellow": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Details.tsx"
+  },
+  "chromaticAberrationRedCyan": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Details.tsx"
+  },
+  "clarity": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Details.tsx"
+  },
+  "colorCalibration.*Hue": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Color.tsx"
+  },
+  "colorCalibration.*Saturation": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Color.tsx"
+  },
+  "colorCalibration.shadowsTint": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Color.tsx"
+  },
+  "colorGrading.balance": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Color.tsx"
+  },
+  "colorGrading.blending": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Color.tsx"
+  },
+  "colorNoiseReduction": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "maskMin": -100,
+    "maskMax": 100,
+    "source": "src/components/adjustments/Details.tsx"
+  },
+  "contrast": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Basic.tsx"
+  },
+  "dehaze": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Details.tsx"
+  },
+  "exposure": {
+    "min": -5,
+    "max": 5,
+    "step": 0.01,
+    "source": "src/components/adjustments/Basic.tsx"
+  },
+  "flareAmount": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Effects.tsx"
+  },
+  "fogAmount": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Effects.tsx"
+  },
+  "fogDensity": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Effects.tsx"
+  },
+  "fogGlow": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Effects.tsx"
+  },
+  "fogHeight": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Effects.tsx"
+  },
+  "fogStart": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Effects.tsx"
+  },
+  "fogTemperature": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Effects.tsx"
+  },
+  "fogTint": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Effects.tsx"
+  },
+  "fogVariation": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Effects.tsx"
+  },
+  "glowAmount": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Effects.tsx"
+  },
+  "grainAmount": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Effects.tsx"
+  },
+  "grainRoughness": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Effects.tsx"
+  },
+  "grainSize": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Effects.tsx"
+  },
+  "halationAmount": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Effects.tsx"
+  },
+  "highlights": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Basic.tsx"
+  },
+  "hsl.*.*": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Color.tsx"
+  },
+  "hue": {
+    "min": -180,
+    "max": 180,
+    "step": 1,
+    "source": "src/components/adjustments/Color.tsx"
+  },
+  "lensBlurAmount": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Effects.tsx"
+  },
+  "lensBlurDiffusion": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Effects.tsx"
+  },
+  "lumaNoiseReduction": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "maskMin": -100,
+    "maskMax": 100,
+    "source": "src/components/adjustments/Details.tsx"
+  },
+  "monochromeFilterHue": {
+    "min": 0,
+    "max": 360,
+    "step": 1,
+    "source": "src/components/adjustments/Color.tsx"
+  },
+  "monochromeFilterStrength": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Color.tsx"
+  },
+  "monochromeMix.*": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Color.tsx"
+  },
+  "monochromeToning.*": {
+    "min": 0,
+    "max": 360,
+    "step": 1,
+    "source": "src/components/adjustments/Color.tsx"
+  },
+  "monochromeToning.balance": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Color.tsx"
+  },
+  "motionBlurAmount": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Effects.tsx"
+  },
+  "motionBlurAngle": {
+    "min": -90,
+    "max": 90,
+    "step": 1,
+    "source": "src/components/adjustments/Effects.tsx"
+  },
+  "motionBlurDepth": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Effects.tsx"
+  },
+  "motionBlurHighlights": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Effects.tsx"
+  },
+  "motionBlurShutter": {
+    "min": 0,
+    "max": 720,
+    "step": 1,
+    "source": "src/components/adjustments/Effects.tsx"
+  },
+  "negativeBlueWeight": {
+    "min": 0.5,
+    "max": 2,
+    "step": 0.01,
+    "source": "src/components/adjustments/Details.tsx"
+  },
+  "negativeContrast": {
+    "min": 0.5,
+    "max": 2.5,
+    "step": 0.05,
+    "source": "src/components/adjustments/Details.tsx"
+  },
+  "negativeExposure": {
+    "min": -2,
+    "max": 2,
+    "step": 0.05,
+    "source": "src/components/adjustments/Details.tsx"
+  },
+  "negativeGreenWeight": {
+    "min": 0.5,
+    "max": 2,
+    "step": 0.01,
+    "source": "src/components/adjustments/Details.tsx"
+  },
+  "negativeRedWeight": {
+    "min": 0.5,
+    "max": 2,
+    "step": 0.01,
+    "source": "src/components/adjustments/Details.tsx"
+  },
+  "parametricCurve.*.blackLevel": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Curves.tsx"
+  },
+  "parametricCurve.*.darks": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Curves.tsx"
+  },
+  "parametricCurve.*.highlights": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Curves.tsx"
+  },
+  "parametricCurve.*.lights": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Curves.tsx"
+  },
+  "parametricCurve.*.shadows": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Curves.tsx"
+  },
+  "parametricCurve.*.whiteLevel": {
+    "min": -100,
+    "max": 0,
+    "step": 1,
+    "source": "src/components/adjustments/Curves.tsx"
+  },
+  "pixelateAmount": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Effects.tsx"
+  },
+  "relightAmbient": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Effects.tsx"
+  },
+  "relightShadowSoftness": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Effects.tsx"
+  },
+  "relightShine": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Effects.tsx"
+  },
+  "relightSoftness": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Effects.tsx"
+  },
+  "saturation": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Color.tsx"
+  },
+  "shadows": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Basic.tsx"
+  },
+  "sharpness": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Details.tsx"
+  },
+  "sharpnessThreshold": {
+    "min": 0,
+    "max": 80,
+    "step": 1,
+    "source": "src/components/adjustments/Details.tsx"
+  },
+  "structure": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Details.tsx"
+  },
+  "temperature": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Color.tsx"
+  },
+  "tint": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Color.tsx"
+  },
+  "vibrance": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Color.tsx"
+  },
+  "vignetteAmount": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Effects.tsx"
+  },
+  "vignetteFeather": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Effects.tsx"
+  },
+  "vignetteMidpoint": {
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Effects.tsx"
+  },
+  "vignetteRoundness": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Effects.tsx"
+  },
+  "whites": {
+    "min": -100,
+    "max": 100,
+    "step": 1,
+    "source": "src/components/adjustments/Basic.tsx"
+  }
+}

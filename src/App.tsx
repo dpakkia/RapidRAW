@@ -557,7 +557,7 @@ function App() {
   });
 
   useImmichEvents(handleLibraryRefresh);
-  useAgentApiBridge();
+  useAgentApiBridge({ handleImageSelect, handleSelectSubfolder });
 
   useTauriListeners({
     refreshAllFolderTrees,

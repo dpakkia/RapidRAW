@@ -3,11 +3,19 @@
 //! Off by default. Enabled only when the app is started with `RAPIDRAW_AGENT_API=1`.
 //! Listens on `127.0.0.1` only (port `RAPIDRAW_AGENT_API_PORT`, default 17356) and requires the
 //! bearer token written at every start to `<app config dir>/agent-api.token` (mode 0600).
+//! Exports are allowed only inside `RAPIDRAW_AGENT_EXPORT_ROOTS` (default `~/Pictures/RapidRAW Agent`).
 //! See `docs/agent-api.md`.
 
 pub mod auth;
+pub mod backend;
 pub mod bridge;
+pub mod paths;
+pub mod preview;
+pub mod routes;
 pub mod server;
+
+#[cfg(test)]
+mod http_tests;
 
 use std::net::Ipv4Addr;
 use std::sync::Arc;
@@ -70,6 +78,10 @@ async fn run(app: AppHandle, port: u16) -> Result<(), String> {
         .map_err(|e| format!("cannot write {}: {e}", token_path.display()))?;
 
     let version = app.package_info().version.to_string();
+    let export_roots = paths::export_roots_from_env(
+        std::env::var(paths::ENV_EXPORT_ROOTS).ok().as_deref(),
+        app.path().home_dir().ok().as_deref(),
+    );
     let info = json!({
         "baseUrl": format!("http://127.0.0.1:{port}"),
         "port": port,
@@ -77,6 +89,7 @@ async fn run(app: AppHandle, port: u16) -> Result<(), String> {
         "tokenFile": token_path,
         "version": version,
         "apiVersion": server::API_VERSION,
+        "exportRoots": export_roots,
     });
     let info_path = config_dir.join(INFO_FILE);
     auth::write_private_file(&info_path, &info.to_string())
@@ -87,12 +100,14 @@ async fn run(app: AppHandle, port: u16) -> Result<(), String> {
         token_path.display()
     );
 
-    let ctx = Arc::new(server::Ctx {
+    let ctx = Arc::new(server::Ctx::new(
         token,
         port,
         version,
-        frontend: bridge::TauriFrontend::new(app.clone()),
-    });
+        bridge::TauriFrontend::new(app.clone()),
+        Arc::new(backend::TauriBackend::new(app.clone())),
+        export_roots,
+    ));
     server::serve(listener, ctx).await;
     Ok(())
 }
