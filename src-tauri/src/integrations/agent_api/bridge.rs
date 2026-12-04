@@ -41,6 +41,21 @@ pub trait Frontend: Send + Sync + 'static {
 
 type Pending = Arc<Mutex<HashMap<String, oneshot::Sender<Value>>>>;
 
+/// Removes a request from `pending` when its future ends or is dropped (the HTTP client went away
+/// before the answer), so abandoned requests do not pile up while the window does not answer.
+struct PendingGuard {
+    pending: Pending,
+    id: String,
+}
+
+impl Drop for PendingGuard {
+    fn drop(&mut self) {
+        if let Ok(mut pending) = self.pending.lock() {
+            pending.remove(&self.id);
+        }
+    }
+}
+
 pub struct TauriFrontend {
     app: AppHandle,
     pending: Pending,
@@ -86,20 +101,21 @@ impl Frontend for TauriFrontend {
             .unwrap_or(0);
         let payload = json!({ "id": id, "action": action, "args": args, "deadline": deadline_ms });
         let emitted = self.app.emit_to(MAIN_WINDOW, REQUEST_EVENT, payload);
-        let pending = self.pending.clone();
+        // Moved into the future: dropped with it even if it is never polled.
+        let guard = PendingGuard {
+            pending: self.pending.clone(),
+            id,
+        };
 
         Box::pin(async move {
+            let _guard = guard;
             if let Err(e) = emitted {
-                pending.lock().unwrap().remove(&id);
                 return Err(BridgeError::Unavailable(e.to_string()));
             }
             match tokio::time::timeout(timeout, receiver).await {
                 Ok(Ok(response)) => parse_response(response),
                 Ok(Err(_)) => Err(BridgeError::Unavailable("response channel closed".into())),
-                Err(_) => {
-                    pending.lock().unwrap().remove(&id);
-                    Err(BridgeError::Timeout)
-                }
+                Err(_) => Err(BridgeError::Timeout),
             }
         })
     }
@@ -127,6 +143,23 @@ pub fn parse_response(response: Value) -> Result<Value, BridgeError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn abandoned_requests_leave_the_pending_map() {
+        let pending: Pending = Arc::new(Mutex::new(HashMap::new()));
+        let (sender, _receiver) = oneshot::channel();
+        pending.lock().unwrap().insert("a".into(), sender);
+        let guard = PendingGuard {
+            pending: pending.clone(),
+            id: "a".into(),
+        };
+        // A future that owns the guard and is dropped without ever being polled.
+        let future = Box::pin(async move {
+            let _guard = guard;
+        });
+        drop(future);
+        assert!(pending.lock().unwrap().is_empty());
+    }
 
     #[test]
     fn parses_success() {

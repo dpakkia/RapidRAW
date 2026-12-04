@@ -20,6 +20,7 @@ pub mod server;
 mod http_tests;
 
 use std::net::Ipv4Addr;
+use std::path::Path;
 use std::sync::Arc;
 
 use serde_json::json;
@@ -65,16 +66,30 @@ pub fn start(app: &AppHandle) {
     });
 }
 
+/// Deletes the token and info files of a previous run, so that clients never find the address of
+/// a listener that is not this app (e.g. another process that took the port while it was closed).
+pub fn remove_stale_files(config_dir: &Path) -> std::io::Result<()> {
+    for name in [INFO_FILE, TOKEN_FILE] {
+        match std::fs::remove_file(config_dir.join(name)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 async fn run(app: AppHandle, port: u16) -> Result<(), String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|e| format!("no app config dir: {e}"))?;
+    remove_stale_files(&config_dir)
+        .map_err(|e| format!("cannot remove old files in {}: {e}", config_dir.display()))?;
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))
         .await
         .map_err(|e| format!("cannot listen on 127.0.0.1:{port}: {e}"))?;
 
     let token = auth::generate_token()?;
-    let config_dir = app
-        .path()
-        .app_config_dir()
-        .map_err(|e| format!("no app config dir: {e}"))?;
     let token_path = config_dir.join(TOKEN_FILE);
     auth::write_private_file(&token_path, &token)
         .map_err(|e| format!("cannot write {}: {e}", token_path.display()))?;
@@ -134,6 +149,23 @@ mod tests {
         for on in ["1", "true", "TRUE", "yes", " on "] {
             assert!(enabled_from_env(Some(on)), "{on:?}");
         }
+    }
+
+    #[test]
+    fn stale_token_and_info_files_are_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(INFO_FILE), "{}").unwrap();
+        std::fs::write(dir.path().join(TOKEN_FILE), "old").unwrap();
+        std::fs::write(dir.path().join("settings.json"), "{}").unwrap();
+        remove_stale_files(dir.path()).unwrap();
+        assert!(!dir.path().join(INFO_FILE).exists());
+        assert!(!dir.path().join(TOKEN_FILE).exists());
+        assert!(
+            dir.path().join("settings.json").exists(),
+            "other files are kept"
+        );
+        // Nothing to remove is fine.
+        remove_stale_files(dir.path()).unwrap();
     }
 
     #[test]
