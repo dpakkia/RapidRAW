@@ -127,3 +127,19 @@ test('readValues and labels', () => {
   assert.equal(describeChanges({ exposure: 0.5, contrast: 12 }, { contrast: 10 }), 'exposure 0.5, contrast +10');
   assert.equal(describeChanges({ a: 1, b: 2, c: 3 }, {}, 2), 'a 1, b 2 (+1)');
 });
+
+test('names inherited from Object.prototype are unknown adjustments', () => {
+  // Regression: schema[key] returned Object.prototype members for these names.
+  const current = { exposure: 0 };
+  for (const key of ['constructor', 'toString', 'hasOwnProperty', 'valueOf', '__proto__']) {
+    for (const call of [
+      () => validatePatch(schema, current, { [key]: 1 }),
+      () => validatePatch(schema, current, { [key]: 'x' }),
+      () => validatePatch(schema, current, {}, { [key]: 1 }),
+    ]) {
+      // An object literal with a computed `__proto__` key defines an own property, as JSON.parse does.
+      assert.throws(call, (e) => e instanceof PatchError && e.code === 'unknown_adjustment', key);
+    }
+  }
+  assert.equal(Object.prototype.polluted, undefined);
+});

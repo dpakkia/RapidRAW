@@ -151,7 +151,8 @@ export function validatePatch(
   const changes: Record<string, unknown> = {};
   const clamped: string[] = [];
   const spec = (key: string) => {
-    const field = schema[key];
+    // Own keys only: `constructor`, `toString`, `__proto__`… must not resolve to Object.prototype.
+    const field = Object.hasOwn(schema, key) ? schema[key] : undefined;
     if (!field) {
       const hint = Object.keys(schema)
         .map((k) => [k, editDistance(k.toLowerCase(), key.toLowerCase())] as const)
