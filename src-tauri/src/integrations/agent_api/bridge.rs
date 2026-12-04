@@ -78,7 +78,13 @@ impl Frontend for TauriFrontend {
         let (sender, receiver) = oneshot::channel();
         self.pending.lock().unwrap().insert(id.clone(), sender);
 
-        let payload = json!({ "id": id, "action": action, "args": args });
+        // The window drops requests that reach it after this instant (e.g. it was frozen and the
+        // HTTP call already answered 504), so a timed-out edit is never applied late.
+        let deadline_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| (d + timeout).as_millis() as u64)
+            .unwrap_or(0);
+        let payload = json!({ "id": id, "action": action, "args": args, "deadline": deadline_ms });
         let emitted = self.app.emit_to(MAIN_WINDOW, REQUEST_EVENT, payload);
         let pending = self.pending.clone();
 

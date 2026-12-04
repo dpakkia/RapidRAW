@@ -16,6 +16,8 @@ interface AgentRequest {
   id: string;
   action: string;
   args?: Record<string, unknown>;
+  /** Epoch ms after which Rust has already answered with a timeout. */
+  deadline?: number;
 }
 
 type Navigation = Pick<AgentDeps, 'handleImageSelect' | 'handleSelectSubfolder'>;
@@ -39,8 +41,13 @@ export function useAgentApiBridge(navigation: Navigation) {
     const stopRevision = startRevisionTracking();
     const unlisteners: Array<Promise<() => void>> = [
       listen<AgentRequest>(REQUEST_EVENT, async (event) => {
-        const { id, action, args } = event.payload;
+        const { id, action, args, deadline } = event.payload;
         let response;
+        if (deadline && Date.now() > deadline) {
+          // The window was busy or frozen and the HTTP call already timed out: never apply it late.
+          console.warn(`Agent API: dropped expired request "${action}"`);
+          return;
+        }
         try {
           response = { id, ok: true, data: await handleAgentRequest(depsRef.current!, action, args) };
         } catch (err) {
