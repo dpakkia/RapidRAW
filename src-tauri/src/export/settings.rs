@@ -127,6 +127,13 @@ pub struct ExportSettings {
     pub on_conflict: Option<ConflictAction>,
     #[serde(default)]
     pub export_original: Option<OriginalExportOptions>,
+    /// Sign JPEG exports with C2PA Content Credentials (opt-in). Omitted when
+    /// false so existing export fingerprints stay unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub content_credentials: bool,
+    /// Optional author written into the manifest (`cawg.metadata` dc:creator).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_credentials_author: Option<String>,
 }
 
 fn default_hdr_headroom() -> f32 {

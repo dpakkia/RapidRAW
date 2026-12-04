@@ -1032,6 +1032,7 @@ rapidraw export /path/to/photos --output /path/to/output_dir --on-conflict overw
 | `--original-no-crop`       | Export the original uncropped instead of with the edit's crop          | `false`           |
 | `--original-keep-exposure` | Keep the edit's exposure on the original                               | `false`           |
 | `--on-conflict <action>`   | What to do when an output file already exists                          | _(See below)_     |
+| `--content-credentials`    | Sign JPEG output with C2PA Content Credentials (local certificate)     | `false`           |
 
 `--color-space` accepts `srgb`, `display-p3`, `adobe-rgb`, `prophoto-rgb` and `rec2020`.
 

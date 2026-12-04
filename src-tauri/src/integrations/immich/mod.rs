@@ -5,7 +5,7 @@ mod files;
 mod media;
 mod registry;
 mod resolve;
-mod secrets;
+pub(crate) mod secrets;
 mod sync;
 mod thumbnails;
 mod trash;

@@ -40,6 +40,10 @@ import { Panel } from '../../../types/ui';
 import ExportPresetsList from './ExportPresetsList';
 import VideoExportSection from './VideoExportSection';
 import WatermarkSection from './WatermarkSection';
+import ContentCredentialsExportOptions, {
+  contentCredentialsExportSettings,
+  useContentCredentialsExport,
+} from './ContentCredentialsExportOptions';
 import { lastUsedPreset, saveLastUsedPreset, useExportSettings } from '../../../hooks/useExportSettings';
 import { useOsPlatform } from '../../../hooks/useOsPlatform';
 import { useDisplayStatus } from '../../../hooks/useDisplayStatus';
@@ -284,6 +288,7 @@ export default function ExportPanel({
         ? t('export.file.hdrPreviewOff')
         : null;
   const isAndroid = osPlatform === 'android';
+  const contentCredentials = useContentCredentialsExport();
   const canExportToImmich = useImmichExportAvailable() && !isAndroid;
   const usableDestination = (type: string) => (type === 'immich' && !canExportToImmich ? 'customFolder' : type);
   const destination = usableDestination(destinationType);
@@ -550,6 +555,7 @@ export default function ExportPanel({
       exportOriginal: exportOriginal ? { crop: originalCrop, keepExposure: originalKeepExposure } : null,
       watermark: watermarkExportSettings(watermark),
       dpi,
+      ...contentCredentialsExportSettings(contentCredentials, isAndroid ? '' : fileFormat),
     };
 
     try {
@@ -960,6 +966,13 @@ export default function ExportPanel({
                           trackClassName="bg-surface"
                         />
                       </div>
+                    )}
+                    {!isAndroid && (
+                      <ContentCredentialsExportOptions
+                        state={contentCredentials}
+                        fileFormat={fileFormat}
+                        disabled={isExporting}
+                      />
                     )}
                   </PanelSection>
                 )}

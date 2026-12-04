@@ -27,7 +27,8 @@ const INTERIM_TRUST_LIST: &str = include_str!("../c2pa_trust/interim-anchors.pem
 /// EKU configuration published with the Interim Trust List.
 const INTERIM_TRUST_CONFIG: &str = include_str!("../c2pa_trust/interim-store.cfg");
 
-pub const TRUST_URI_OFFICIAL: &str = "https://github.com/c2pa-org/conformance-public/trust-list/C2PA-TRUST-LIST.pem";
+pub const TRUST_URI_OFFICIAL: &str =
+    "https://github.com/c2pa-org/conformance-public/trust-list/C2PA-TRUST-LIST.pem";
 pub const TRUST_URI_INTERIM: &str = "https://contentcredentials.org/trust/anchors.pem";
 
 const MAX_CODES: usize = 8;
@@ -171,15 +172,19 @@ fn build_settings() -> Settings {
     settings
 }
 
-static CONTEXT: LazyLock<Arc<Context>> = LazyLock::new(|| {
-    match Context::new().with_settings(build_settings()) {
+static CONTEXT: LazyLock<Arc<Context>> =
+    LazyLock::new(|| match Context::new().with_settings(build_settings()) {
         Ok(ctx) => ctx.into_shared(),
         Err(e) => {
             log::error!("C2PA: invalid trust settings, falling back to defaults: {e}");
             Context::new().into_shared()
         }
-    }
-});
+    });
+
+/// Shared c2pa context (embedded trust lists, no network), also used for signing.
+pub(crate) fn shared_context() -> Arc<Context> {
+    Arc::clone(&CONTEXT)
+}
 
 /// Reads and validates the Content Credentials of `path`. Never panics on bad input
 /// and never performs network I/O.
@@ -314,7 +319,11 @@ fn trust_list_name(uri: &str) -> String {
 }
 
 fn claim_generator_label(manifest: &Manifest) -> Option<String> {
-    if let Some(info) = manifest.claim_generator_info.as_ref().and_then(|v| v.first()) {
+    if let Some(info) = manifest
+        .claim_generator_info
+        .as_ref()
+        .and_then(|v| v.first())
+    {
         if !info.name.is_empty() {
             return Some(match &info.version {
                 Some(v) if !v.is_empty() => format!("{} {}", info.name, v),
@@ -330,7 +339,9 @@ fn collect_actions(manifest: &Manifest, out: &mut ContentCredentials) {
         if !assertion.label().starts_with("c2pa.actions") {
             continue;
         }
-        let Ok(value) = assertion.value() else { continue };
+        let Ok(value) = assertion.value() else {
+            continue;
+        };
         let Some(actions) = value.get("actions").and_then(Value::as_array) else {
             continue;
         };
@@ -353,7 +364,10 @@ fn collect_actions(manifest: &Manifest, out: &mut ContentCredentials) {
 
 /// IPTC digital source types that denote generative-AI content.
 fn is_ai_source_type(short: &str) -> bool {
-    matches!(short, "trainedAlgorithmicMedia" | "compositeWithTrainedAlgorithmicMedia")
+    matches!(
+        short,
+        "trainedAlgorithmicMedia" | "compositeWithTrainedAlgorithmicMedia"
+    )
 }
 
 #[cfg(test)]
@@ -380,7 +394,9 @@ mod tests {
     /// `C2PA_SAMPLES_DIR=../../samples cargo test content_credentials -- --nocapture`
     #[test]
     fn print_samples() {
-        let Ok(dir) = std::env::var("C2PA_SAMPLES_DIR") else { return };
+        let Ok(dir) = std::env::var("C2PA_SAMPLES_DIR") else {
+            return;
+        };
         let mut entries: Vec<_> = std::fs::read_dir(&dir)
             .expect("samples dir")
             .filter_map(|e| e.ok().map(|e| e.path()))

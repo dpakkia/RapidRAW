@@ -30,7 +30,9 @@ use crate::app::state::AppState;
 use crate::decode::as_shot::as_shot;
 use crate::decode::formats::is_raw_file;
 use crate::decode::image_loader::prepare_base_image;
-use crate::export::encode::{save_image_with_metadata, set_timestamps_from_exif};
+use crate::export::encode::{
+    save_image_with_content_credentials, save_image_with_metadata, set_timestamps_from_exif,
+};
 use crate::export::geometry::apply_export_geometry_and_watermark;
 use crate::export::masks::export_masks_for_image;
 use crate::export::original::{
@@ -145,6 +147,8 @@ fn process_image_for_export_pipeline(
 struct ExportImage {
     image: DynamicImage,
     hdr: Option<DynamicImage>,
+    /// The export resize changed the rendered pixel dimensions.
+    resized: bool,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -213,13 +217,16 @@ fn process_image_for_export(
         rendered
     };
     let mut images = rendered.into_iter().map(|image| {
+        let rendered_size = (image.width(), image.height());
         apply_export_geometry_and_watermark(image, export_settings, color_space)
-            .map(|(image, _)| image)
+            .map(|(image, geometry)| (image, (geometry.photo_w, geometry.photo_h) != rendered_size))
     });
 
+    let (image, resized) = images.next().ok_or("Export produced no image")??;
     Ok(ExportImage {
-        image: images.next().ok_or("Export produced no image")??,
-        hdr: images.next().transpose()?,
+        image,
+        hdr: images.next().transpose()?.map(|(hdr, _)| hdr),
+        resized,
     })
 }
 
@@ -630,6 +637,14 @@ pub(crate) async fn export_images_impl(
 
                 let export_xmp =
                     crate::metadata::export_metadata::ExportXmp::from_metadata(&sidecar);
+                let mut content_credentials =
+                    crate::metadata::content_credentials::export::prepare(
+                        &app_handle_clone,
+                        &export_settings,
+                        &js_adjustments,
+                        &source_path,
+                        &extension,
+                    )?;
 
                 let result: Result<(), String> = (|| {
                     if extension == "cube" {
@@ -775,14 +790,18 @@ pub(crate) async fn export_images_impl(
                     if !export_settings.export_masks {
                         base_image = None;
                     }
+                    if let Some(credentials) = content_credentials.as_mut() {
+                        credentials.set_export_resized(final_image.resized);
+                    }
                     ensure_export_not_cancelled(&cancellation_token_clone)?;
-                    save_image_with_metadata(
+                    save_image_with_content_credentials(
                         &final_image.image,
                         final_image.hdr.as_ref(),
                         &output_path,
                         &source_path_str,
                         &export_xmp,
                         &export_settings,
+                        content_credentials.as_ref(),
                     )?;
                     ensure_export_not_cancelled(&cancellation_token_clone)?;
 
@@ -1101,6 +1120,8 @@ pub async fn run_headless_export(
         dpi: None,
         on_conflict: session.on_conflict,
         export_original: session.export_original,
+        content_credentials: session.content_credentials,
+        content_credentials_author: None,
     };
 
     let mut custom_adjustments = None;

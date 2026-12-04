@@ -5,7 +5,12 @@
 //! result per path + mtime + size, so moving back and forth in the filmstrip does
 //! not re-validate.
 
+pub mod actions;
+pub mod export;
+pub mod mpf;
 pub mod reader;
+pub mod sign;
+pub mod signer;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
