@@ -26,7 +26,7 @@ Ordine che di solito funziona: esposizione e bilanciamento del bianco → contra
 Valori utili da ricordare:
 
 - `exposure` è in stop (-5…5); quasi tutti gli altri slider vanno da -100 a 100 o da 0 a 100.
-- `temperature` e `tint` sono **relativi** al bianco di scatto (-100…100), non Kelvin.
+- `temperature` e `tint` sono **relativi** al bianco di scatto (-100…100), non Kelvin. Se l'utente ha preso il bianco col contagocce, `get_adjustments` lo mostra in `pickedWhiteBalance` (Kelvin) e dà già `temperature`/`tint` relativi equivalenti: partire da quelli.
 - Chiavi annidate col punto: `hsl.blues.saturation`, `colorGrading.shadows.hue`, `parametricCurve.luma.darks`.
 - `toneMapper`: `"agx"` o `"basic"`.
 

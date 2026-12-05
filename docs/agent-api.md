@@ -166,8 +166,12 @@ answers with `image/jpeg` instead.
 
 ### Adjustments (open photo)
 
-- `GET /v1/adjustments` → `{ path, revision, changed, values, masks, lut, history }`
-  (`changed` = values that differ from the default).
+- `GET /v1/adjustments` → `{ path, revision, changed, values, pickedWhiteBalance, masks, lut, history }`
+  (`changed` = values that differ from the default). `temperature`/`tint` are always relative to
+  the as-shot white balance: when a white balance was picked in Kelvin (eyedropper),
+  `pickedWhiteBalance` is `{ kelvin, tint }` and `temperature`/`tint` are its relative equivalent,
+  the same values `set`/`delta` work on (the first agent edit of either key turns the picked
+  balance into relative values, as the sliders do).
 - `POST /v1/adjustments` `{ set?, delta?, expectedRevision?, label? }`
 
   ```json

@@ -506,11 +506,18 @@ const getAdjustments = () => {
   const image = requireReadyImage();
   const { adjustments } = editor();
   const { global } = getSchemas();
+  // With a picked (Kelvin) white balance, report temperature/tint as the relative values that
+  // set/delta work on (see setAdjustments), not the 0/0 stored next to the Kelvin values.
+  const kelvin = adjustments.whiteBalance ?? null;
+  const view = kelvin
+    ? { ...adjustments, ...getRelativeWhiteBalance(image.asShotWhiteBalance, adjustments) }
+    : adjustments;
   return {
     path: image.path,
     revision,
-    changed: readValues(global, adjustments, true),
-    values: readValues(global, adjustments),
+    changed: readValues(global, view, true),
+    values: readValues(global, view),
+    pickedWhiteBalance: kelvin ? { kelvin: kelvin.temperature, tint: kelvin.tint } : null,
     masks: (adjustments.masks || []).map(maskSummary),
     lut: lutInfo(adjustments),
     history: historyInfo(),
