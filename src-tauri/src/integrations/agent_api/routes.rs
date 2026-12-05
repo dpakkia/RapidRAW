@@ -266,7 +266,7 @@ async fn status(ctx: &Ctx) -> Value {
 async fn open_folder(ctx: &Ctx, args: &Args) -> Res {
     only_keys(args, &["folder"])?;
     let folder = paths::existing_dir(&req_str(args, "folder", 4096)?).map_err(path_error)?;
-    in_library(ctx, &folder)?;
+    let folder = in_library(ctx, &folder)?;
     ask(ctx, "open_folder", json!({ "folder": folder }), OPEN_FOLDER).await
 }
 
@@ -275,8 +275,7 @@ async fn list_images(ctx: &Ctx, args: &Args) -> Res {
     let folder = match opt_str(args, "folder", 4096)? {
         Some(folder) => {
             let folder = paths::existing_dir(&folder).map_err(path_error)?;
-            in_library(ctx, &folder)?;
-            folder
+            in_library(ctx, &folder)?
         }
         // The folder the user opened in the window: listing it is allowed wherever it is.
         None => {
@@ -306,8 +305,7 @@ async fn list_images(ctx: &Ctx, args: &Args) -> Res {
 
 async fn select_image(ctx: &Ctx, args: &Args) -> Res {
     only_keys(args, &["path"])?;
-    let path = paths::existing_image(&req_str(args, "path", 4096)?).map_err(path_error)?;
-    in_library(ctx, &path)?;
+    let path = library_image(ctx, &req_str(args, "path", 4096)?)?;
     ask(ctx, "open_image", json!({ "path": path }), OPEN_IMAGE).await
 }
 
@@ -423,7 +421,7 @@ async fn render_preview(ctx: &Ctx, args: &Args) -> Result<HttpResponse, HttpResp
             input["adjustments"].clone(),
         ),
         (None, Err(e)) => return Err(bridge_error(e)),
-        (Some(path), Ok(input)) if input["path"].as_str() == Some(path.as_str()) => {
+        (Some(path), Ok(input)) if same_photo(input["path"].as_str(), &path) => {
             (path, input["adjustments"].clone())
         }
         (Some(path), _) => {
@@ -506,19 +504,24 @@ async fn apply_lut(ctx: &Ctx, args: &Args) -> Res {
         Some(Value::Null) => None,
         Some(Value::String(p)) => {
             let lut = paths::existing_lut(p).map_err(path_error)?;
-            // The LUTs RapidRAW lists (built-in and imported) are always allowed.
-            if paths::inside_roots(&lut, &ctx.library_roots).is_err() {
-                let known = ctx.backend.list_luts().await.map_err(internal)?;
-                let listed = known
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .any(|item| item.get("path").and_then(Value::as_str) == Some(lut.as_str()));
-                if !listed {
-                    in_library(ctx, &lut)?;
+            // The LUTs RapidRAW lists (built-in and imported) are always allowed. Either way the
+            // canonical path is passed on (see `paths`), and it must still be a LUT file.
+            let resolved = match paths::inside_roots(&lut, &ctx.library_roots) {
+                Ok(resolved) => resolved,
+                Err(_) => {
+                    let known = ctx.backend.list_luts().await.map_err(internal)?;
+                    let listed =
+                        known.as_array().into_iter().flatten().any(|item| {
+                            item.get("path").and_then(Value::as_str) == Some(lut.as_str())
+                        });
+                    if listed {
+                        paths::canonical(&lut).map_err(path_error)?
+                    } else {
+                        in_library(ctx, &lut)?
+                    }
                 }
-            }
-            Some(lut)
+            };
+            Some(paths::existing_lut(&resolved).map_err(path_error)?)
         }
         _ => {
             return Err(bad(
@@ -796,18 +799,40 @@ fn tag_list(args: &Args, key: &str) -> Result<Option<Vec<String>>, HttpResponse>
     }
 }
 
+/// `open` (the photo open in the window, as the window names it) and `requested` (canonical) are the
+/// same photo, also when the window opened it through a link.
+fn same_photo(open: Option<&str>, requested: &str) -> bool {
+    let Some(open) = open.filter(|p| !p.is_empty()) else {
+        return false;
+    };
+    if open == requested {
+        return true;
+    }
+    let (base, copy) = open
+        .split_once("?vc=")
+        .map_or((open, None), |(b, c)| (b, Some(c)));
+    let canonical = match (paths::canonical(base), copy) {
+        (Ok(c), Some(copy)) => format!("{c}?vc={copy}"),
+        (Ok(c), None) => c,
+        (Err(_), _) => return false,
+    };
+    canonical == requested
+}
+
 fn bad(message: &str) -> HttpResponse {
     error(400, "invalid_args", message)
 }
 
-/// An existing photo inside the library roots.
+/// An existing photo inside the library roots, as its canonical path. The kind is checked again on
+/// the resolved path: a link named `a.jpg` may point to something that is not a photo.
 fn library_image(ctx: &Ctx, raw: &str) -> Result<String, HttpResponse> {
     let path = paths::existing_image(raw).map_err(path_error)?;
-    in_library(ctx, &path)?;
-    Ok(path)
+    let resolved = in_library(ctx, &path)?;
+    paths::existing_image(&resolved).map_err(path_error)
 }
 
-fn in_library(ctx: &Ctx, path: &str) -> Result<(), HttpResponse> {
+/// The canonical path of `path` if it is inside the library roots (see `paths::inside_roots`).
+fn in_library(ctx: &Ctx, path: &str) -> Result<String, HttpResponse> {
     paths::inside_roots(path, &ctx.library_roots).map_err(|e| error(403, "path_not_allowed", &e.0))
 }
 

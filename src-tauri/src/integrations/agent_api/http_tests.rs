@@ -912,6 +912,43 @@ async fn paths_outside_the_library_roots_are_refused() {
         assert_eq!(r.status, 403);
     }
 
+    // A link inside a root that points inside: the window gets the resolved path, never the link
+    // (TOCTOU: the link could be re-pointed between the check and the use).
+    #[cfg(unix)]
+    {
+        let link = s.dir.join("photos/alias.jpg");
+        std::os::unix::fs::symlink(s.dir.join("photos/a.jpg"), &link).unwrap();
+        let link = link.to_string_lossy().into_owned();
+        let r = post(&s, "/v1/library/select", json!({"path": link})).await;
+        assert_eq!(r.status, 200);
+        assert_eq!(s.frontend.last("open_image")["path"], photo(&s));
+        let r = post(
+            &s,
+            "/v1/library/metadata",
+            json!({"paths": [format!("{link}?vc=2")], "rating": 3}),
+        )
+        .await;
+        assert_eq!(r.status, 200);
+        assert_eq!(
+            s.frontend.last("set_metadata")["paths"],
+            json!([format!("{}?vc=2", photo(&s))])
+        );
+        let folder_link = s.dir.join("photos/here");
+        std::os::unix::fs::symlink(s.dir.join("photos"), &folder_link).unwrap();
+        let r = post(&s, "/v1/library/open", json!({"folder": folder_link})).await;
+        assert_eq!(r.status, 200);
+        assert_eq!(
+            s.frontend.last("open_folder")["folder"],
+            s.dir.join("photos").to_string_lossy().as_ref()
+        );
+        // A link named like a photo that resolves to something else is refused.
+        let fake = s.dir.join("photos/fake.jpg");
+        std::os::unix::fs::symlink(s.dir.join("photos/notes.txt"), &fake).unwrap();
+        let r = post(&s, "/v1/library/select", json!({"path": fake})).await;
+        assert_eq!(r.status, 400, "{:?}", r.json());
+        assert_eq!(r.json()["error"]["code"], "invalid_path");
+    }
+
     // Inside the roots everything still works; a LUT listed by RapidRAW is allowed anywhere.
     assert_eq!(
         post(&s, "/v1/library/select", json!({"path": photo(&s)}))
