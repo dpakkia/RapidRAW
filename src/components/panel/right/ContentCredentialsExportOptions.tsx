@@ -1,26 +1,29 @@
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import Switch from '../../ui/Switch';
 import Text from '../../ui/Text';
 import { TextColors, TextVariants } from '../../../types/typography';
 import { FileFormats } from '../../../types/export';
 
-const ENABLED_KEY = 'rapidraw.contentCredentials.enabled';
-const AUTHOR_KEY = 'rapidraw.contentCredentials.author';
+// Older builds kept these options in localStorage; they now live in the export
+// settings (the "last used" export preset and saved presets, in settings.json).
+const LEGACY_ENABLED_KEY = 'rapidraw.contentCredentials.enabled';
+const LEGACY_AUTHOR_KEY = 'rapidraw.contentCredentials.author';
 
-function readStored(key: string): string | null {
+/** Reads and removes the legacy localStorage values, once. */
+export function takeLegacyContentCredentials(): { enabled?: boolean; author?: string } | null {
   try {
-    return window.localStorage.getItem(key);
+    const enabled = window.localStorage.getItem(LEGACY_ENABLED_KEY);
+    const author = window.localStorage.getItem(LEGACY_AUTHOR_KEY);
+    if (enabled === null && author === null) return null;
+    window.localStorage.removeItem(LEGACY_ENABLED_KEY);
+    window.localStorage.removeItem(LEGACY_AUTHOR_KEY);
+    return {
+      enabled: enabled === null ? undefined : enabled === 'true',
+      author: author ?? undefined,
+    };
   } catch {
     return null;
-  }
-}
-
-function writeStored(key: string, value: string) {
-  try {
-    window.localStorage.setItem(key, value);
-  } catch {
-    // Storage unavailable: the choice simply is not remembered.
   }
 }
 
@@ -31,26 +34,11 @@ export interface ContentCredentialsExportState {
   setAuthor(value: string): void;
 }
 
-/** Opt-in C2PA signing for JPEG exports (off by default, remembered per device). */
-export function useContentCredentialsExport(): ContentCredentialsExportState {
-  const [enabled, setEnabledState] = useState(() => readStored(ENABLED_KEY) === 'true');
-  const [author, setAuthorState] = useState(() => readStored(AUTHOR_KEY) ?? '');
-  return {
-    enabled,
-    author,
-    setEnabled: (value) => {
-      setEnabledState(value);
-      writeStored(ENABLED_KEY, String(value));
-    },
-    setAuthor: (value) => {
-      setAuthorState(value);
-      writeStored(AUTHOR_KEY, value);
-    },
-  };
-}
-
 /** Fields merged into the export settings sent to the backend. */
-export function contentCredentialsExportSettings(state: ContentCredentialsExportState, fileFormat: string) {
+export function contentCredentialsExportSettings(
+  state: Pick<ContentCredentialsExportState, 'enabled' | 'author'>,
+  fileFormat: string,
+) {
   const active = state.enabled && fileFormat === FileFormats.Jpeg;
   return {
     contentCredentials: active,

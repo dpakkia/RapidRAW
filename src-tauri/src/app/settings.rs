@@ -399,6 +399,12 @@ pub struct ExportPreset {
     pub preserve_timestamps: Option<bool>,
     #[serde(default)]
     pub on_conflict: Option<ConflictAction>,
+    /// Sign JPEG exports with C2PA Content Credentials (off when absent).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_credentials: Option<bool>,
+    /// Optional author written into the Content Credentials manifest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_credentials_author: Option<String>,
 }
 
 pub fn default_export_presets() -> Vec<ExportPreset> {
@@ -452,6 +458,8 @@ pub fn default_export_presets() -> Vec<ExportPreset> {
             dpi: None,
             preserve_timestamps: Some(false),
             on_conflict: Some(ConflictAction::CreateUnique),
+            content_credentials: Some(false),
+            content_credentials_author: None,
         },
         ExportPreset {
             id: "default-fast".to_string(),
@@ -502,6 +510,8 @@ pub fn default_export_presets() -> Vec<ExportPreset> {
             dpi: None,
             preserve_timestamps: Some(false),
             on_conflict: Some(ConflictAction::CreateUnique),
+            content_credentials: Some(false),
+            content_credentials_author: None,
         },
     ]
 }

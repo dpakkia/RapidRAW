@@ -18,6 +18,8 @@ pub struct ExportCredentials {
     source_path: PathBuf,
     redact_metadata: bool,
     author: Option<String>,
+    generator_name: String,
+    generator_version: String,
 }
 
 impl ExportCredentials {
@@ -39,6 +41,8 @@ impl ExportCredentials {
         let start = std::time::Instant::now();
         let thumbnail = super::sign::thumbnail_jpeg(result)?;
         let info = super::sign::ManifestInfo {
+            generator_name: &self.generator_name,
+            generator_version: Some(&self.generator_version),
             title: output_path.file_name().and_then(|n| n.to_str()),
             author: self.author.as_deref(),
             actions: &self.actions,
@@ -141,6 +145,8 @@ pub fn prepare(
         source_path: source_path.to_path_buf(),
         redact_metadata: settings.strip_gps || !settings.keep_metadata,
         author: super::sign::normalize_author(settings.content_credentials_author.as_deref()),
+        generator_name: super::sign::claim_generator_name(&app.package_info().name),
+        generator_version: app.package_info().version.to_string(),
     }))
 }
 

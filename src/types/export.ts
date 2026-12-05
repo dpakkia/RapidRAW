@@ -246,4 +246,6 @@ export interface ExportPreset {
   destinationType?: string;
   subfolder?: string;
   onConflict?: ConflictAction;
+  contentCredentials?: boolean;
+  contentCredentialsAuthor?: string;
 }
