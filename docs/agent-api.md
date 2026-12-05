@@ -208,8 +208,11 @@ answers with `image/jpeg` instead.
 ### Presets and LUT
 
 - `GET /v1/presets` → `{ presets: [{ id, name, folder, type, keys }] }` (from `load_presets`).
-- `POST /v1/presets/apply` `{ id | name, expectedRevision? }` — same patch as the presets panel at
-  100 %; AI mask results in presets are dropped (`aiMasksNeedResults` tells if masks need regenerating).
+- `POST /v1/presets/apply` `{ id | name, intensity? = 100, expectedRevision? }` — same patch as the
+  presets panel; `intensity` (0–200) is its Amount slider: the preset's values blended with the photo's
+  develop defaults (curves too), masks unchanged above 0 and removed at 0 (copy of the panel's private
+  `mixAdjustments` in `src/agentApi/presetMix.ts`). AI mask results in presets are dropped
+  (`aiMasksNeedResults` tells if masks need regenerating).
 - `GET /v1/luts` → `{ luts: [{ name, path, isBuiltIn }] }`.
 - `POST /v1/lut/apply` `{ path | null, intensity?, expectedRevision? }` — `.cube`, `.3dl` or HALD
   image; `null` removes the LUT. Uses `load_and_parse_lut` and `withLut` like the LUT panel.

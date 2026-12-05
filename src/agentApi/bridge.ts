@@ -39,6 +39,7 @@ import { createSubMask, hasAiSubMasks, stripAiMaskResults } from '../utils/maskU
 import { getRelativeWhiteBalance, withRelativeWhiteBalance } from '../utils/whiteBalance';
 import ranges from './adjustmentRanges.json';
 import { FinishedExport, reportExportStatus, trackExport } from './exportStatus';
+import { mixAdjustments } from './presetMix';
 import {
   PatchError,
   Schema,
@@ -792,7 +793,20 @@ const presetPatch = (preset: Preset): Partial<Adjustments> => {
   };
 };
 
-const applyPreset = async ({ id, name, expectedRevision }: Args) => {
+// Preset at `intensity` % like the Amount slider of the Presets panel (handleIntensityChange):
+// the preset's values blended with the photo's develop defaults; masks are the preset's at any
+// intensity above 0 and none at 0.
+const mixedPresetPatch = async (preset: Preset, intensity: number, path: string): Promise<Partial<Adjustments>> => {
+  const { masks: presetMasks, ...presetAdjustments } = preset.adjustments;
+  const defaults = await getDefaultAdjustmentsFor(path);
+  const mixed = mixAdjustments(presetAdjustments, intensity, defaults, INITIAL_ADJUSTMENTS);
+  if (presetMasks !== undefined) {
+    mixed.masks = intensity === 0 ? INITIAL_ADJUSTMENTS.masks : presetPatch(preset).masks;
+  }
+  return mixed;
+};
+
+const applyPreset = async ({ id, name, intensity, expectedRevision }: Args) => {
   const image = requireReadyImage();
   checkRevision(expectedRevision);
   const presets = flattenPresets(await invoke<PresetItem[]>(Invokes.LoadPresets));
@@ -804,11 +818,19 @@ const applyPreset = async ({ id, name, expectedRevision }: Args) => {
     throw new AgentError('invalid_args', `${matches.length} presets are named "${name}": pass the id instead.`);
   }
   const preset = matches[0];
-  const patch = presetPatch(preset);
-  const changed = commit(agentLabel(`preset ${preset.name}`), (adjustments) => ({ ...adjustments, ...patch }));
+  const amount = typeof intensity === 'number' ? intensity : 100;
+  const patch = amount === 100 ? presetPatch(preset) : await mixedPresetPatch(preset, amount, image.path);
+  // The defaults are read asynchronously: the photo or its adjustments may have changed meanwhile.
+  if (amount !== 100) {
+    if (editor().selectedImage?.path !== image.path) throw new AgentError('superseded', 'The open image changed.');
+    checkRevision(expectedRevision);
+  }
+  const label = `preset ${preset.name}${amount === 100 ? '' : ` ${amount}%`}`;
+  const changed = commit(agentLabel(label), (adjustments) => ({ ...adjustments, ...patch }));
   return {
     path: image.path,
     preset: { id: preset.id, name: preset.name },
+    intensity: amount,
     changed,
     keys: Object.keys(patch),
     aiMasksNeedResults: hasAiSubMasks(patch.masks, true),

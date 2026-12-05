@@ -40,7 +40,7 @@ Valori utili da ricordare:
 
 ## Preset, LUT, copia
 
-- `list_presets` / `apply_preset` (per id o nome esatto). I preset con maschere AI vanno rigenerati: il risultato lo segnala con `aiMasksNeedResults`.
+- `list_presets` / `apply_preset` (per id o nome esatto; `intensity` 0-200 come il cursore Quantità del pannello, default 100: per un look leggero prova 50-70). I preset con maschere AI vanno rigenerati: il risultato lo segnala con `aiMasksNeedResults`.
 - `list_luts` / `apply_lut` con un file `.cube`/`.3dl`/HALD e `intensity` (0…100); `path: null` toglie la LUT. Dopo una LUT ricontrolla pelle, cieli e ombre.
 - `copy_adjustments` porta lo sviluppo di una foto su altre (con `keys` per copiare solo alcune regolazioni, es. `["exposure","temperature"]`). Le foto di destinazione non aperte non hanno cronologia: è una scrittura diretta del loro `.rrdata`.
 

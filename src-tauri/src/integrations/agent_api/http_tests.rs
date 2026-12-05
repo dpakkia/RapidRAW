@@ -738,6 +738,27 @@ async fn presets_luts_are_listed_and_lut_paths_checked() {
             .status,
         200
     );
+    assert!(s.frontend.last("apply_preset")["intensity"].is_null());
+    assert_eq!(
+        post(
+            &s,
+            "/v1/presets/apply",
+            json!({"id": "p1", "intensity": 150})
+        )
+        .await
+        .status,
+        200
+    );
+    assert_eq!(s.frontend.last("apply_preset")["intensity"], 150.0);
+    for bad in [json!(-1), json!(201), json!("50")] {
+        let r = post(
+            &s,
+            "/v1/presets/apply",
+            json!({"id": "p1", "intensity": bad}),
+        )
+        .await;
+        assert_eq!(r.status, 400, "{bad}");
+    }
 
     let lut = s.dir.join("look.cube").to_string_lossy().into_owned();
     assert_eq!(

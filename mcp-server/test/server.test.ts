@@ -128,13 +128,14 @@ test('tool arguments are mapped to the API (snake_case → camelCase)', async ()
     ['copy_adjustments', '/v1/adjustments/copy', { to: ['/p/b.jpg'] }],
     ['undo', '/v1/undo', {}],
     ['redo', '/v1/redo', {}],
-    ['apply_preset', '/v1/presets/apply', { name: 'Warm' }],
+    ['apply_preset', '/v1/presets/apply', { name: 'Warm', intensity: 60 }],
     ['cancel_export', '/v1/export/cancel', {}],
   ] as const) {
     const r = await call(tool, args);
     assert.equal(r.isError, false, tool);
     assert.equal(api.last(route)?.method, 'POST', `${tool} → POST ${route}`);
   }
+  assert.deepEqual(api.last('/v1/presets/apply')!.body, { name: 'Warm', intensity: 60 });
   for (const [tool, route] of [
     ['list_masks', '/v1/masks'],
     ['list_presets', '/v1/presets'],
