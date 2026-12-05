@@ -233,6 +233,8 @@ export default function ExportPanel({
     setContentCredentials,
     contentCredentialsAuthor,
     setContentCredentialsAuthor,
+    contentCredentialsSourceThumbnail,
+    setContentCredentialsSourceThumbnail,
   } = useExportSettings();
 
   const adjustmentsRef = useRef(useEditorStore.getState().adjustments);
@@ -294,6 +296,8 @@ export default function ExportPanel({
     author: contentCredentialsAuthor,
     setEnabled: setContentCredentials,
     setAuthor: setContentCredentialsAuthor,
+    sourceThumbnail: contentCredentialsSourceThumbnail,
+    setSourceThumbnail: setContentCredentialsSourceThumbnail,
   };
   const canExportToImmich = useImmichExportAvailable() && !isAndroid;
   const usableDestination = (type: string) => (type === 'immich' && !canExportToImmich ? 'customFolder' : type);

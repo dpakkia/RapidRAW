@@ -119,6 +119,7 @@ export interface ExportSettings {
   onConflict?: ConflictAction;
   contentCredentials?: boolean;
   contentCredentialsAuthor?: string | null;
+  contentCredentialsSourceThumbnail?: boolean;
 }
 
 export enum BorderBasis {
@@ -248,4 +249,5 @@ export interface ExportPreset {
   onConflict?: ConflictAction;
   contentCredentials?: boolean;
   contentCredentialsAuthor?: string;
+  contentCredentialsSourceThumbnail?: boolean;
 }

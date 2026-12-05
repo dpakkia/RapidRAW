@@ -79,6 +79,7 @@ export function useExportSettings() {
   const [onConflict, setOnConflict] = useState<ConflictAction>(ConflictAction.CreateUnique);
   const [contentCredentials, setContentCredentials] = useState(false);
   const [contentCredentialsAuthor, setContentCredentialsAuthor] = useState('');
+  const [contentCredentialsSourceThumbnail, setContentCredentialsSourceThumbnail] = useState(false);
 
   const handleApplyPreset = useCallback((preset: SessionSettings) => {
     setFileFormat(preset.fileFormat);
@@ -116,6 +117,7 @@ export function useExportSettings() {
     setOnConflict(preset.onConflict ?? ConflictAction.CreateUnique);
     setContentCredentials(preset.contentCredentials ?? false);
     setContentCredentialsAuthor(preset.contentCredentialsAuthor ?? '');
+    setContentCredentialsSourceThumbnail(preset.contentCredentialsSourceThumbnail ?? false);
   }, []);
 
   const currentSettingsObject = useMemo(
@@ -155,6 +157,7 @@ export function useExportSettings() {
       onConflict,
       contentCredentials,
       contentCredentialsAuthor,
+      contentCredentialsSourceThumbnail,
     }),
     [
       fileFormat,
@@ -192,6 +195,7 @@ export function useExportSettings() {
       onConflict,
       contentCredentials,
       contentCredentialsAuthor,
+      contentCredentialsSourceThumbnail,
     ],
   );
 
@@ -284,6 +288,8 @@ export function useExportSettings() {
     setContentCredentials,
     contentCredentialsAuthor,
     setContentCredentialsAuthor,
+    contentCredentialsSourceThumbnail,
+    setContentCredentialsSourceThumbnail,
     handleApplyPreset,
     currentSettingsObject,
   };

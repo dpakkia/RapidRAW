@@ -1192,6 +1192,8 @@
       "authorPlaceholder": "Il tuo nome",
       "jpegOnly": "Disponibile solo per l'export in JPEG.",
       "sign": "Firma con Content Credentials (C2PA)",
+      "sourceThumbnail": "Includi miniatura dello scatto originale",
+      "sourceThumbnailWarning": "Mostra lo scatto prima delle modifiche, compreso ciò che hai ritagliato o rimosso.",
       "tooltip": "Aggiunge un registro firmato del tipo di file sorgente e delle modifiche fatte in RapidRAW. Firmato offline con un certificato creato su questo computer: le altre app mostrano una firma valida di un firmatario non riconosciuto, senza marca temporale certificata."
     },
     "destination": {

@@ -32,17 +32,22 @@ export interface ContentCredentialsExportState {
   author: string;
   setEnabled(value: boolean): void;
   setAuthor(value: string): void;
+  /** Include a thumbnail of the untouched source shot (shows what was cropped or removed). */
+  sourceThumbnail: boolean;
+  setSourceThumbnail(value: boolean): void;
 }
 
 /** Fields merged into the export settings sent to the backend. */
 export function contentCredentialsExportSettings(
-  state: Pick<ContentCredentialsExportState, 'enabled' | 'author'>,
+  state: Pick<ContentCredentialsExportState, 'enabled' | 'author'> &
+    Partial<Pick<ContentCredentialsExportState, 'sourceThumbnail'>>,
   fileFormat: string,
 ) {
   const active = state.enabled && fileFormat === FileFormats.Jpeg;
   return {
     contentCredentials: active,
     contentCredentialsAuthor: active && state.author.trim() ? state.author.trim() : null,
+    contentCredentialsSourceThumbnail: active && (state.sourceThumbnail ?? false),
   };
 }
 
@@ -93,6 +98,18 @@ export default function ContentCredentialsExportOptions({ state, fileFormat, dis
           <Text id={`${authorId}-hint`} variant={TextVariants.small} color={TextColors.secondary}>
             {t('export.contentCredentials.authorHint')}
           </Text>
+          <Switch
+            checked={state.sourceThumbnail}
+            disabled={disabled}
+            label={t('export.contentCredentials.sourceThumbnail')}
+            onChange={state.setSourceThumbnail}
+            trackClassName="bg-surface"
+          />
+          {state.sourceThumbnail && (
+            <Text variant={TextVariants.small} color={TextColors.secondary}>
+              {t('export.contentCredentials.sourceThumbnailWarning')}
+            </Text>
+          )}
         </div>
       )}
     </div>

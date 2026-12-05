@@ -265,6 +265,7 @@ async fn render_tiff(
         export_original: None,
         content_credentials: false,
         content_credentials_author: None,
+        content_credentials_source_thumbnail: false,
     };
     export_images_and_wait(
         vec![path.clone()],

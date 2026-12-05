@@ -271,6 +271,16 @@ pub fn generate_thumbnail_data(
     )
 }
 
+/// Thumbnail of the untouched source: the camera's embedded preview for RAW files
+/// when large enough, otherwise a render with default adjustments (no crop).
+pub(crate) fn generate_untouched_thumbnail(
+    path_str: &str,
+    app_handle: &AppHandle,
+) -> anyhow::Result<DynamicImage> {
+    let settings = load_settings(app_handle.clone()).unwrap_or_default();
+    generate_thumbnail_data_with_metadata(path_str, None, None, app_handle, None, &settings, None)
+}
+
 pub(crate) fn read_thumbnail_metadata(
     path_str: &str,
     app_handle: &AppHandle,
