@@ -791,6 +791,9 @@ async fn export_is_confined_to_the_export_roots() {
         json!({"folder": inside, "quality": 0}),
         json!({"folder": inside, "onConflict": "replace"}),
         json!({"folder": inside, "filenameTemplate": "../x"}),
+        json!({"folder": inside, "longEdge": 1}),
+        json!({"folder": inside, "keepMetadata": "no"}),
+        json!({"folder": inside, "paths": [photo(&s)], "wait": "yes"}),
     ] {
         assert_eq!(
             post(&s, "/v1/export", body.clone()).await.status,
@@ -798,6 +801,9 @@ async fn export_is_confined_to_the_export_roots() {
             "{body}"
         );
     }
+    // Refused requests write nothing: no folder, no export started.
+    assert!(!inside.exists(), "a refused export created {inside:?}");
+    assert!(s.frontend.actions().is_empty());
 
     let r = post(
         &s,
@@ -820,7 +826,7 @@ async fn export_is_confined_to_the_export_roots() {
 #[tokio::test]
 async fn the_agent_cannot_keep_gps_and_serial_numbers() {
     let s = start(Box::new(editor)).await;
-    let inside = s.dir.join("exports");
+    let inside = s.dir.join("exports/client");
     let r = post(
         &s,
         "/v1/export",
@@ -830,6 +836,8 @@ async fn the_agent_cannot_keep_gps_and_serial_numbers() {
     assert_eq!(r.status, 403);
     assert_eq!(r.json()["error"]["code"], "metadata_locked");
     assert!(s.frontend.actions().is_empty());
+    // Regression: the folder used to be created before the refusal and was left empty.
+    assert!(!inside.exists(), "the refused export created {inside:?}");
 
     let r = post(
         &s,

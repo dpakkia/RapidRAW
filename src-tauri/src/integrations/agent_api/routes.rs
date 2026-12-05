@@ -552,9 +552,10 @@ async fn export(ctx: &Ctx, args: &Args) -> Res {
             "wait",
         ],
     )?;
+    // Every check that can refuse the request comes before `export_folder`, which creates the
+    // folder: a refused export must not leave an empty folder behind.
     let paths = image_paths(ctx, args, "paths")?;
-    let folder = paths::export_folder(&req_str(args, "folder", 4096)?, &ctx.export_roots)
-        .map_err(|e| error(403, "export_folder_not_allowed", &e.0))?;
+    let folder = req_str(args, "folder", 4096)?;
     let format = opt_str(args, "format", 8)?.unwrap_or_else(|| "jpeg".into());
     let extension = EXPORT_FORMATS
         .iter()
@@ -571,18 +572,22 @@ async fn export(ctx: &Ctx, args: &Args) -> Res {
     };
     let strip_gps = export_privacy::strip_gps(opt_bool(args, "stripGps")?, ctx.export_keep_gps)
         .map_err(|e| error(403, "metadata_locked", &e))?;
+    let keep_metadata = opt_bool(args, "keepMetadata")?.unwrap_or(true);
+    let wait = opt_bool(args, "wait")?.unwrap_or(false);
+    let folder = paths::export_folder(&folder, &ctx.export_roots)
+        .map_err(|e| error(403, "export_folder_not_allowed", &e.0))?;
     let request = json!({
         "paths": paths,
         "folder": folder,
         "format": extension,
         "quality": quality.unwrap_or(90),
         "longEdge": long_edge,
-        "keepMetadata": opt_bool(args, "keepMetadata")?.unwrap_or(true),
+        "keepMetadata": keep_metadata,
         "stripGps": strip_gps,
         "onConflict": on_conflict,
     });
     let started = ask(ctx, "export", request, Duration::from_secs(30)).await?;
-    if !opt_bool(args, "wait")?.unwrap_or(false) {
+    if !wait {
         return Ok(started);
     }
     let deadline = Instant::now() + EXPORT_WAIT;
