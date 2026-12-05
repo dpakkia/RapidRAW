@@ -5,7 +5,7 @@
 //! bearer token written at every start to `<app config dir>/agent-api.token` (mode 0600).
 //! Exports are allowed only inside `RAPIDRAW_AGENT_EXPORT_ROOTS` (default `~/Pictures/RapidRAW Agent`);
 //! the photos, folders and LUTs the agent names must be inside `RAPIDRAW_AGENT_LIBRARY_ROOTS`
-//! (default `~/Pictures`, plus the export roots). Agent exports lose GPS and serial numbers unless
+//! (default: none of their own, so only the export roots; the export roots are always added). Agent exports lose GPS and serial numbers unless
 //! the app is started with `RAPIDRAW_AGENT_EXPORT_KEEP_GPS=1` (see `export_privacy`).
 //! See `docs/agent-api.md`.
 
@@ -103,7 +103,6 @@ async fn run(app: AppHandle, port: u16) -> Result<(), String> {
     );
     let library_roots = paths::library_roots_from_env(
         std::env::var(paths::ENV_LIBRARY_ROOTS).ok().as_deref(),
-        app.path().home_dir().ok().as_deref(),
         &export_roots,
     );
     let info = json!({

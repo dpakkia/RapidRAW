@@ -1,0 +1,27 @@
+{
+  "name": "rapidraw-agent-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MCP server (stdio) that drives a running RapidRAW Agent window through its local agent API",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "bin": {
+    "rapidraw-agent-mcp": "dist/src/index.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/src/index.js",
+    "test": "tsc -p tsconfig.json && node --test dist/test/"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.1",
+    "typescript": "5.9.3"
+  }
+}

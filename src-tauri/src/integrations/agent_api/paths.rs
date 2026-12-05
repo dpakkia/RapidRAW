@@ -5,6 +5,10 @@
 //! the library roots chosen when the app was started, because the agent can be steered by what it
 //! reads (file names, photo contents): it must not be able to look at, or rewrite the sidecars of,
 //! every photo on the disk. Writes (export) are confined to the export roots.
+//!
+//! After the checks, callers pass on the canonical path returned by `inside_roots` (links resolved),
+//! never the raw one: otherwise a link swapped between the check and the use (TOCTOU) could point
+//! the app at a file outside the roots.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -12,8 +16,6 @@ pub const ENV_EXPORT_ROOTS: &str = "RAPIDRAW_AGENT_EXPORT_ROOTS";
 /// Default export root under the user's home when `RAPIDRAW_AGENT_EXPORT_ROOTS` is not set.
 pub const DEFAULT_EXPORT_SUBDIR: &str = "Pictures/RapidRAW Agent";
 pub const ENV_LIBRARY_ROOTS: &str = "RAPIDRAW_AGENT_LIBRARY_ROOTS";
-/// Default library root under the user's home when `RAPIDRAW_AGENT_LIBRARY_ROOTS` is not set.
-pub const DEFAULT_LIBRARY_SUBDIR: &str = "Pictures";
 const MAX_PATH_LEN: usize = 4096;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -132,21 +134,17 @@ pub fn export_roots_from_env(value: Option<&str>, home: Option<&Path>) -> Vec<Pa
     }
 }
 
-/// Library roots from `RAPIDRAW_AGENT_LIBRARY_ROOTS` (separated like `PATH`), else `~/Pictures`.
+/// Library roots from `RAPIDRAW_AGENT_LIBRARY_ROOTS` (separated like `PATH`). Without the variable
+/// there are none of its own: the agent sees only the export roots (and whatever the user opens in
+/// the window), never the whole picture folder, until the user names the folders of the job.
 /// The export roots are always added, so the agent can look at what it exported.
 /// Relative or `..` entries are ignored.
-pub fn library_roots_from_env(
-    value: Option<&str>,
-    home: Option<&Path>,
-    export_roots: &[PathBuf],
-) -> Vec<PathBuf> {
+pub fn library_roots_from_env(value: Option<&str>, export_roots: &[PathBuf]) -> Vec<PathBuf> {
     let mut roots: Vec<PathBuf> = match value.map(str::trim).filter(|v| !v.is_empty()) {
         Some(list) => std::env::split_paths(list)
             .filter_map(|p| clean_absolute(&p.to_string_lossy()).ok())
             .collect(),
-        None => home
-            .map(|h| vec![h.join(DEFAULT_LIBRARY_SUBDIR)])
-            .unwrap_or_default(),
+        None => Vec::new(),
     };
     for root in export_roots {
         if !roots.contains(root) {
@@ -156,19 +154,33 @@ pub fn library_roots_from_env(
     roots
 }
 
-/// `path` (a photo without its `?vc=` suffix, a folder or a LUT) resolves, links followed, inside
-/// one of `roots`.
-pub fn inside_roots(path: &str, roots: &[PathBuf]) -> Result<(), PathError> {
-    let base = path.split_once("?vc=").map_or(path, |(base, _)| base);
-    let canonical = Path::new(base)
+/// `path` with every link resolved, as a UTF-8 string (the app takes paths as strings).
+pub fn canonical(path: &str) -> Result<String, PathError> {
+    Path::new(path)
         .canonicalize()
-        .map_err(|_| PathError(format!("Cannot resolve {base}")))?;
+        .ok()
+        .and_then(|p| p.to_str().map(str::to_string))
+        .ok_or_else(|| PathError(format!("Cannot resolve {path}")))
+}
+
+/// `path` (a photo, with or without its `?vc=` suffix, a folder or a LUT) resolves, links followed,
+/// inside one of `roots`. Returns the canonical path (the `?vc=` suffix kept), which is the one to
+/// pass on: see the module comment.
+pub fn inside_roots(path: &str, roots: &[PathBuf]) -> Result<String, PathError> {
+    let (base, copy) = match path.split_once("?vc=") {
+        Some((base, copy)) => (base, Some(copy)),
+        None => (path, None),
+    };
+    let canonical = canonical(base)?;
     let allowed = roots
         .iter()
         .filter_map(|root| root.canonicalize().ok())
-        .any(|root| canonical.starts_with(root));
+        .any(|root| Path::new(&canonical).starts_with(root));
     if allowed {
-        Ok(())
+        Ok(match copy {
+            Some(copy) => format!("{canonical}?vc={copy}"),
+            None => canonical,
+        })
     } else {
         Err(PathError(format!(
             "{base} is outside the folders the agent may use ({}). Start the app with {ENV_LIBRARY_ROOTS}=<folder>[:<folder>…] to allow more.",
@@ -285,10 +297,10 @@ mod tests {
 
     #[test]
     fn export_roots_come_from_env_or_home() {
-        let home = Path::new("/Users/me");
+        let home = Path::new("/home/me");
         assert_eq!(
             export_roots_from_env(None, Some(home)),
-            vec![PathBuf::from("/Users/me/Pictures/RapidRAW Agent")]
+            vec![PathBuf::from("/home/me/Pictures/RapidRAW Agent")]
         );
         assert_eq!(
             export_roots_from_env(Some("/a:relative:/b/../c:/d"), Some(home)),
@@ -298,19 +310,18 @@ mod tests {
     }
 
     #[test]
-    fn library_roots_come_from_env_or_home_plus_export_roots() {
-        let home = Path::new("/Users/me");
-        let exports = vec![PathBuf::from("/Users/me/Pictures/RapidRAW Agent")];
+    fn library_roots_come_from_env_plus_export_roots() {
+        let exports = vec![PathBuf::from("/home/me/Pictures/RapidRAW Agent")];
+        // Regression: without the variable the agent could reach every photo in ~/Pictures.
+        assert_eq!(library_roots_from_env(None, &exports), exports);
+        assert_eq!(library_roots_from_env(Some("  "), &exports), exports);
+        assert!(library_roots_from_env(None, &[]).is_empty());
         assert_eq!(
-            library_roots_from_env(None, Some(home), &exports),
-            vec![PathBuf::from("/Users/me/Pictures"), exports[0].clone()]
-        );
-        assert_eq!(
-            library_roots_from_env(Some("/a:rel:/b/../c"), Some(home), &[PathBuf::from("/x")]),
+            library_roots_from_env(Some("/a:rel:/b/../c"), &[PathBuf::from("/x")]),
             vec![PathBuf::from("/a"), PathBuf::from("/x")]
         );
         assert_eq!(
-            library_roots_from_env(Some("/a"), None, &[PathBuf::from("/a")]),
+            library_roots_from_env(Some("/a"), &[PathBuf::from("/a")]),
             vec![PathBuf::from("/a")]
         );
     }
@@ -350,6 +361,54 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
         fs::remove_dir_all(outside).unwrap();
         fs::remove_dir_all(sibling).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn inside_roots_returns_the_canonical_path() {
+        // Regression (TOCTOU): routes passed on the raw path, so a link checked while it pointed
+        // inside the roots could be re-pointed outside before the app used it.
+        let root = temp_dir("canonical");
+        let outside = temp_dir("canonical-outside");
+        let roots = vec![root.clone()];
+        let real = root.join("real.jpg");
+        fs::write(&real, b"x").unwrap();
+        let secret = outside.join("secret.jpg");
+        fs::write(&secret, b"x").unwrap();
+        let link = root.join("link.jpg");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let sub = root.join("sub");
+        fs::create_dir_all(&sub).unwrap();
+        let dir_link = root.join("sub-link");
+        std::os::unix::fs::symlink(&sub, &dir_link).unwrap();
+
+        let checked = inside_roots(&link.to_string_lossy(), &roots).unwrap();
+        assert_eq!(checked, real.to_string_lossy());
+        assert_eq!(
+            inside_roots(&format!("{}?vc=3", link.display()), &roots).unwrap(),
+            format!("{}?vc=3", real.display())
+        );
+        assert_eq!(
+            inside_roots(&dir_link.to_string_lossy(), &roots).unwrap(),
+            sub.to_string_lossy()
+        );
+        assert_eq!(
+            inside_roots(&real.to_string_lossy(), &roots).unwrap(),
+            real.to_string_lossy()
+        );
+
+        // The link is swapped after the check: what was passed on still names the file inside.
+        fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(&secret, &link).unwrap();
+        assert_eq!(
+            Path::new(&checked).canonicalize().unwrap(),
+            real.canonicalize().unwrap()
+        );
+        assert!(inside_roots(&link.to_string_lossy(), &roots).is_err());
+        assert!(canonical(&root.join("missing.jpg").to_string_lossy()).is_err());
+
+        fs::remove_dir_all(root).unwrap();
+        fs::remove_dir_all(outside).unwrap();
     }
 
     #[test]
