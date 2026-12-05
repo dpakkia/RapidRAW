@@ -117,6 +117,8 @@ export interface ExportSettings {
   subfolder?: string;
   dpi?: number;
   onConflict?: ConflictAction;
+  contentCredentials?: boolean;
+  contentCredentialsAuthor?: string | null;
 }
 
 export enum BorderBasis {

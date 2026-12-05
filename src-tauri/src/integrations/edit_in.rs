@@ -263,6 +263,8 @@ async fn render_tiff(
         dpi: None,
         on_conflict: None,
         export_original: None,
+        content_credentials: false,
+        content_credentials_author: None,
     };
     export_images_and_wait(
         vec![path.clone()],

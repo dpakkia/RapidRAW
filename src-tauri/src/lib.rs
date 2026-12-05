@@ -871,6 +871,7 @@ pub fn run() {
             video::ai_maps::video_clip_maps,
             video::ai_maps::video_clip_maps_stop,
             video::ai_maps::video_depth_preview,
+            metadata::content_credentials::read_content_credentials,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

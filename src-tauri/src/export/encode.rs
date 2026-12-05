@@ -1,5 +1,6 @@
 use crate::export::gain_map;
 use crate::export::settings::{ExportSettings, HdrOutput, TiffBitDepth};
+use crate::metadata::content_credentials::export::ExportCredentials as ContentCredentials;
 use crate::metadata::tiff_metadata::{TiffSamples, encode_tiff_with_metadata};
 use crate::metadata::{exif_processing, export_metadata};
 use crate::render::color_space::OutputColorSpace;
@@ -46,6 +47,26 @@ pub fn save_image_with_metadata(
     export_xmp: &export_metadata::ExportXmp,
     export_settings: &ExportSettings,
 ) -> Result<(), String> {
+    save_image_with_content_credentials(
+        image,
+        hdr,
+        output_path,
+        source_path_str,
+        export_xmp,
+        export_settings,
+        None,
+    )
+}
+
+pub fn save_image_with_content_credentials(
+    image: &DynamicImage,
+    hdr: Option<&DynamicImage>,
+    output_path: &std::path::Path,
+    source_path_str: &str,
+    export_xmp: &export_metadata::ExportXmp,
+    export_settings: &ExportSettings,
+    content_credentials: Option<&ContentCredentials>,
+) -> Result<(), String> {
     let extension = output_path
         .extension()
         .and_then(|s| s.to_str())
@@ -88,6 +109,12 @@ pub fn save_image_with_metadata(
             export_settings.color_space_for(&extension),
             export_settings.jpeg_quality,
         )?;
+    }
+
+    if let Some(credentials) = content_credentials
+        && ContentCredentials::applies_to(&extension)
+    {
+        image_bytes = credentials.sign(&image_bytes, image, output_path)?;
     }
 
     #[cfg(target_os = "android")]

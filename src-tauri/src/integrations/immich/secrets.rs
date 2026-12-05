@@ -36,6 +36,10 @@ mod store {
         })
     }
 
+    pub(super) fn ready() -> bool {
+        init()
+    }
+
     pub fn with_entry<T: Send + 'static>(
         f: impl FnOnce(&keyring_core::Entry) -> keyring_core::Result<T> + Send + 'static,
     ) -> Option<keyring_core::Result<T>> {
@@ -114,4 +118,26 @@ pub fn save(_api_key: &str) -> bool {
 )))]
 pub fn load() -> Option<String> {
     None
+}
+
+/// Initialises the platform credential store shared with other features
+/// (e.g. the Content Credentials signing key). False when none is available.
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "windows",
+    target_os = "android"
+))]
+pub(crate) fn credential_store_ready() -> bool {
+    store::ready()
+}
+
+#[cfg(not(any(
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "windows",
+    target_os = "android"
+)))]
+pub(crate) fn credential_store_ready() -> bool {
+    false
 }

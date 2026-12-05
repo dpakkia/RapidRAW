@@ -920,6 +920,56 @@
         "title": "Camera Details"
       },
       "clickToEdit": "Click to edit",
+      "contentCredentials": {
+        "action": {
+          "c2pa_color_adjustments": "color adjustments",
+          "c2pa_converted": "converted",
+          "c2pa_created": "created",
+          "c2pa_cropped": "cropped",
+          "c2pa_drawing": "retouched",
+          "c2pa_edited": "edited",
+          "c2pa_filtered": "filtered",
+          "c2pa_opened": "opened",
+          "c2pa_orientation": "rotated or flipped",
+          "c2pa_placed": "placed",
+          "c2pa_redacted": "redacted",
+          "c2pa_resized": "resized"
+        },
+        "actions": "Actions",
+        "aiGenerated": "Generative AI",
+        "docTitle": "Title",
+        "format": "Format",
+        "generator": "Created with",
+        "ingredients": "Ingredients",
+        "issuer": "Issuer",
+        "issues": "Issues",
+        "loading": "Checking…",
+        "remoteUrl": "Manifest URL",
+        "signedAt": "Signed on",
+        "signedBy": "Signed by",
+        "source": {
+          "algorithmicallyEnhanced": "algorithmically enhanced",
+          "compositeWithTrainedAlgorithmicMedia": "composite with AI elements",
+          "computationalCapture": "computational capture",
+          "digitalCapture": "camera capture",
+          "trainedAlgorithmicMedia": "generated with AI"
+        },
+        "sourceType": "Source type",
+        "status": {
+          "error": "Could not be read",
+          "invalid": "Invalid",
+          "none": "No Content Credentials",
+          "remote": "Remote manifest (not downloaded)",
+          "trusted": "Valid · trusted signer",
+          "unsupported": "Not supported for this format",
+          "valid": "Valid · unrecognized signer"
+        },
+        "title": "Content Credentials",
+        "trustList": "Trust list",
+        "trustListInterim": "Interim Trust List (legacy)",
+        "trustListOfficial": "C2PA Trust List",
+        "trustListUnknown": "Recognized (list not identified)"
+      },
       "copied": "Copied",
       "copy": "Copy",
       "emptyClickToAdd": "Empty (Click to add)",
@@ -1087,6 +1137,14 @@
       "overwrite": "Overwrite",
       "overwriteIfChanged": "Overwrite if changed",
       "skip": "Skip"
+    },
+    "contentCredentials": {
+      "author": "Author (optional)",
+      "authorHint": "Declared by you, not a verified identity.",
+      "authorPlaceholder": "Your name",
+      "jpegOnly": "Available for JPEG exports only.",
+      "sign": "Sign with Content Credentials (C2PA)",
+      "tooltip": "Adds a signed record of the source file type and the edits made in RapidRAW. Signed offline with a certificate created on this computer: other apps show a valid signature from an unrecognized signer, without a trusted timestamp."
     },
     "destination": {
       "customFolder": "Custom folder",

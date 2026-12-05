@@ -968,6 +968,56 @@
         "title": "Dettagli Fotocamera"
       },
       "clickToEdit": "Clicca per modificare",
+      "contentCredentials": {
+        "action": {
+          "c2pa_color_adjustments": "regolazioni colore",
+          "c2pa_converted": "convertito",
+          "c2pa_created": "creato",
+          "c2pa_cropped": "ritagliato",
+          "c2pa_drawing": "ritocco",
+          "c2pa_edited": "modificato",
+          "c2pa_filtered": "filtri",
+          "c2pa_opened": "aperto",
+          "c2pa_orientation": "ruotato o capovolto",
+          "c2pa_placed": "inserito",
+          "c2pa_redacted": "oscurato",
+          "c2pa_resized": "ridimensionato"
+        },
+        "actions": "Azioni",
+        "aiGenerated": "IA generativa",
+        "docTitle": "Titolo",
+        "format": "Formato",
+        "generator": "Creato con",
+        "ingredients": "Ingredienti",
+        "issuer": "Emittente",
+        "issues": "Problemi",
+        "loading": "Verifica in corso…",
+        "remoteUrl": "URL del manifest",
+        "signedAt": "Firmato il",
+        "signedBy": "Firmato da",
+        "source": {
+          "algorithmicallyEnhanced": "migliorata con algoritmi",
+          "compositeWithTrainedAlgorithmicMedia": "composizione con elementi AI",
+          "computationalCapture": "scatto computazionale",
+          "digitalCapture": "scatto da fotocamera",
+          "trainedAlgorithmicMedia": "generata con AI"
+        },
+        "sourceType": "Tipo di origine",
+        "status": {
+          "error": "Impossibile leggerle",
+          "invalid": "Non valide",
+          "none": "Nessuna Content Credential",
+          "remote": "Manifest remoto (non scaricato)",
+          "trusted": "Valide · firmatario fidato",
+          "unsupported": "Formato non supportato",
+          "valid": "Valide · firmatario non riconosciuto"
+        },
+        "title": "Content Credentials",
+        "trustList": "Trust list",
+        "trustListInterim": "Interim Trust List (legacy)",
+        "trustListOfficial": "C2PA Trust List",
+        "trustListUnknown": "Riconosciuta (lista non identificata)"
+      },
       "copied": "Copiato",
       "copy": "Copia",
       "emptyClickToAdd": "Vuoto (Clicca per aggiungere)",
@@ -1135,6 +1185,14 @@
       "overwrite": "Sovrascrivi",
       "overwriteIfChanged": "Sovrascrivi se modificata",
       "skip": "Salta"
+    },
+    "contentCredentials": {
+      "author": "Autore (facoltativo)",
+      "authorHint": "Dichiarato da te, non è un'identità verificata.",
+      "authorPlaceholder": "Il tuo nome",
+      "jpegOnly": "Disponibile solo per l'export in JPEG.",
+      "sign": "Firma con Content Credentials (C2PA)",
+      "tooltip": "Aggiunge un registro firmato del tipo di file sorgente e delle modifiche fatte in RapidRAW. Firmato offline con un certificato creato su questo computer: le altre app mostrano una firma valida di un firmatario non riconosciuto, senza marca temporale certificata."
     },
     "destination": {
       "customFolder": "Cartella personalizzata",
