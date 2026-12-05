@@ -55,7 +55,8 @@ stale address behind; clients should still check that `pid` is alive.
   LUT file), and must resolve (links followed) inside the library roots → else 403
   `path_not_allowed`. LUTs listed by `GET /v1/luts` are allowed wherever they are. Without a path,
   routes act on the photo or folder open in the window, wherever it is (the user chose it). Exports only inside the export roots, checked after resolving links, and the folder is
-  created only after the check. File names come from the app's default template (no agent-supplied
+  created only after every check of the request (a refused export, e.g. 400 or 403
+  `metadata_locked`, leaves nothing on disk). File names come from the app's default template (no agent-supplied
   template).
 - No route runs commands or fetches URLs. One preview render at a time.
 
