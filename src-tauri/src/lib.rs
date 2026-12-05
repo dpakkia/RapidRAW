@@ -264,6 +264,7 @@ pub fn run() {
 
             if !is_headless {
                 crate::integrations::immich::start(&app_handle);
+                crate::integrations::agent_api::start(&app_handle);
             }
 
             if let Ok(cache_dir) = app_handle.path().app_cache_dir() {
