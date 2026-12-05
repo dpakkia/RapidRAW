@@ -812,7 +812,37 @@ async fn export_is_confined_to_the_export_roots() {
     assert_eq!(sent["format"], "jpg");
     assert_eq!(sent["longEdge"], 2048);
     assert_eq!(sent["onConflict"], "createUnique");
+    assert_eq!(sent["keepMetadata"], true);
+    assert_eq!(sent["stripGps"], true, "GPS and serials go by default");
     assert!(inside.is_dir());
+}
+
+#[tokio::test]
+async fn the_agent_cannot_keep_gps_and_serial_numbers() {
+    let s = start(Box::new(editor)).await;
+    let inside = s.dir.join("exports");
+    let r = post(
+        &s,
+        "/v1/export",
+        json!({"folder": inside, "paths": [photo(&s)], "stripGps": false}),
+    )
+    .await;
+    assert_eq!(r.status, 403);
+    assert_eq!(r.json()["error"]["code"], "metadata_locked");
+    assert!(s.frontend.actions().is_empty());
+
+    let r = post(
+        &s,
+        "/v1/export",
+        json!({"folder": inside, "paths": [photo(&s)], "stripGps": true, "keepMetadata": false}),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json());
+    let sent = s.frontend.last("export");
+    assert_eq!(sent["stripGps"], true);
+    assert_eq!(sent["keepMetadata"], false);
+    let status = get(&s, "/v1/status").await;
+    assert_eq!(status.json()["data"]["agentApi"]["exportStripsGps"], true);
 }
 
 #[tokio::test]

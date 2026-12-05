@@ -5,12 +5,14 @@
 //! bearer token written at every start to `<app config dir>/agent-api.token` (mode 0600).
 //! Exports are allowed only inside `RAPIDRAW_AGENT_EXPORT_ROOTS` (default `~/Pictures/RapidRAW Agent`);
 //! the photos, folders and LUTs the agent names must be inside `RAPIDRAW_AGENT_LIBRARY_ROOTS`
-//! (default `~/Pictures`, plus the export roots).
+//! (default `~/Pictures`, plus the export roots). Agent exports lose GPS and serial numbers unless
+//! the app is started with `RAPIDRAW_AGENT_EXPORT_KEEP_GPS=1` (see `export_privacy`).
 //! See `docs/agent-api.md`.
 
 pub mod auth;
 pub mod backend;
 pub mod bridge;
+pub mod export_privacy;
 pub mod paths;
 pub mod preview;
 pub mod routes;
@@ -123,7 +125,7 @@ async fn run(app: AppHandle, port: u16) -> Result<(), String> {
         token_path.display()
     );
 
-    let ctx = Arc::new(server::Ctx::new(
+    let mut ctx = server::Ctx::new(
         token,
         port,
         version,
@@ -131,7 +133,10 @@ async fn run(app: AppHandle, port: u16) -> Result<(), String> {
         Arc::new(backend::TauriBackend::new(app.clone())),
         export_roots,
         library_roots,
-    ));
+    );
+    ctx.export_keep_gps =
+        enabled_from_env(std::env::var(export_privacy::ENV_KEEP_GPS).ok().as_deref());
+    let ctx = Arc::new(ctx);
     server::serve(listener, ctx).await;
     Ok(())
 }
