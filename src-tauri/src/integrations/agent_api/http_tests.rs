@@ -389,6 +389,7 @@ async fn frontend_errors_map_to_http_status() {
         ("no_image", 409),
         ("image_not_ready", 409),
         ("revision_conflict", 409),
+        ("superseded", 409),
         ("unknown_adjustment", 400),
         ("out_of_range", 400),
         ("not_found", 404),
