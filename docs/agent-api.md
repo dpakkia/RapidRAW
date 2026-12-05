@@ -33,6 +33,7 @@ RAPIDRAW_AGENT_LIBRARY_ROOTS="$HOME/Pictures:/Volumes/Work/Shoots" \
 | `RAPIDRAW_AGENT_API_PORT` | Port, default 17356. |
 | `RAPIDRAW_AGENT_EXPORT_ROOTS` | Folders (separated like `PATH`) the agent may export into. Default `~/Pictures/RapidRAW Agent` (must exist). |
 | `RAPIDRAW_AGENT_LIBRARY_ROOTS` | Folders (separated like `PATH`) whose photos, sub-folders and LUT files the agent may name. Default `~/Pictures`; the export roots are always added. Paths elsewhere → 403 `path_not_allowed`. |
+| `RAPIDRAW_AGENT_EXPORT_KEEP_GPS` | `1`/`true`/`yes`/`on`: agent exports keep the GPS position and the camera/lens serial numbers (unless the agent asks for `stripGps: true`). Unset (default): they are always removed. See [GPS and serial numbers](#gps-and-serial-numbers). |
 
 At every start the app writes, in its config dir (`~/Library/Application Support/<identifier>/` on
 macOS, mode 0600): `agent-api.token` (new random 256-bit token) and
@@ -93,7 +94,7 @@ answers with `image/jpeg` instead.
 
 ### Status and schema
 
-- `GET /v1/status` — app version; `agentApi { apiVersion, port, exportRoots, libraryRoots }`; `frontend`
+- `GET /v1/status` — app version; `agentApi { apiVersion, port, exportRoots, libraryRoots, exportStripsGps }`; `frontend`
   (`ok`, `unreachable` after 2 s, `unavailable`); `image { path, state, isRaw, width, height }` or
   null; `revision`; `library { currentFolder, loading, imageCount, view }`;
   `history { index, length, label }`; `export { status, progress, error }`;
@@ -172,7 +173,9 @@ answers with `image/jpeg` instead.
 
 ### Export
 
-- `POST /v1/export` `{ folder, paths?, format? = jpeg, quality? = 90, longEdge?, keepMetadata? = true, stripGps? = false, onConflict? = unique, wait? = false }`
+- `POST /v1/export` `{ folder, paths?, format? = jpeg, quality? = 90, longEdge?, keepMetadata? = true, stripGps? = true, onConflict? = unique, wait? = false }`
+  - `stripGps`: see below; `false` → 403 `metadata_locked` unless the user started the app with
+    `RAPIDRAW_AGENT_EXPORT_KEEP_GPS=1`. `keepMetadata: false` (no metadata at all) is always allowed.
   - `format`: `jpeg`, `png`, `tiff`, `webp`, `jxl`, `avif`; `onConflict`: `unique` (never
     overwrite), `overwrite`, `skip`; `paths` default: the open photo.
   - Flushes the open photo, then calls `export_images` like the export panel: the export bar shows in
@@ -183,6 +186,30 @@ answers with `image/jpeg` instead.
   route keeps reporting its final `success`/`error`/`cancelled` state, with `finishedAt` in epoch ms)
   (`status`: `idle`, `exporting`, `cancelling`, `success`, `error`, `cancelled`).
 - `POST /v1/export/cancel`.
+
+#### GPS and serial numbers
+
+Client photos must not leave with the place they were taken or the serial numbers of the camera
+(GDPR), so agent exports always set the export's `stripGps` (`integrations/agent_api/export_privacy.rs`).
+In this fork `stripGps` removes, for every export (agent and export panel alike):
+
+- the GPS data (upstream: GPS IFD of JPEG/TIFF sources, GPS of raw files) and the source's XMP
+  packet (upstream: it can hold `exif:GPS*` and `aux:SerialNumber`);
+- the MakerNote and the EXIF `BodySerialNumber` (0xA431), `LensSerialNumber` (0xA435),
+  `CameraSerialNumber` (DNG, 0xC62F) and Adobe `SerialNumber` (0xFDE9) tags of JPEG/TIFF/PNG/WebP
+  sources, copied tag by tag (fork: 4 lines in `metadata/export_metadata.rs`,
+  `copy_full_exif_from_source`). Raw sources never had them in the export: RapidRAW writes only
+  a list of known tags (`apply_exif_from_rawler`). In practice little_exif 0.6 does not copy the
+  MakerNote either (where `InternalSerialNumber` lives); the filter is a safeguard.
+
+Kept: date and time, camera make and model, lens, exposure (time, aperture, ISO, focal length),
+artist and copyright, RapidRAW's rating, label and keywords (XMP).
+
+Only the user chooses to keep them, never the agent: start the app with
+`RAPIDRAW_AGENT_EXPORT_KEEP_GPS=1` (`agentApi.exportStripsGps` is then `false`). In the export panel
+the same choice is the "Remove GPS Data" switch ("Rimuovi Dati GPS") under "Save with Metadata": it
+starts on, the "High Quality" preset turns it off, "Fast (Web)" saves no metadata at all, and the
+panel remembers the last choice (preset `__last_used__`). It does not affect agent exports.
 
 ## Example
 
@@ -202,7 +229,8 @@ api -d '{"folder":"/Users/me/Pictures/RapidRAW Agent","wait":true}' http://127.0
 ## Tests
 
 ```sh
-cd src-tauri && cargo test --lib agent_api          # routes over real HTTP with a fake window/backend, paths, preview, auth
+cd src-tauri && cargo test --lib agent_api          # routes over real HTTP with a fake window/backend, paths, preview, auth,
+                                                    # GPS/serial numbers removed from a JPEG source (export_privacy)
 node --test scripts/agent-api/                      # adjustment schema against the real defaults and ranges
 node scripts/agent-api/extract-adjustment-ranges.mjs --check
 ```
@@ -222,5 +250,6 @@ npx tauri build --debug --bundles app --config src-tauri/tauri.agent.conf.json
 2. `npm run typecheck` — catches renamed store fields and handlers used by `src/agentApi/bridge.ts`
    (`handleImageSelect`, `handleSelectSubfolder`, `useAiMasking`, `withLut`, `pastePatch`…).
 3. `cargo test --lib agent_api` — catches changed signatures of `generate_preview_for_path`,
-   `list_images_in_dir`, `load_metadata`, `load_presets`, `list_luts`.
+   `list_images_in_dir`, `load_metadata`, `load_presets`, `list_luts`, and (`export_privacy`) a change
+   in `collect_metadata_from_source` that lets GPS or serial numbers through again.
 4. A live run of `mcp-server/scripts/live-flow.mjs`.

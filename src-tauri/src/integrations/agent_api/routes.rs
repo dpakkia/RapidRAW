@@ -13,6 +13,7 @@ use serde_json::{Map, Value, json};
 
 use super::backend::{library_entry, preset_summaries};
 use super::bridge::BridgeError;
+use super::export_privacy;
 use super::paths::{self, PathError};
 use super::preview;
 use super::server::{Ctx, HttpResponse, bridge_error, error, jpeg_response, ok, read_json};
@@ -250,6 +251,7 @@ async fn status(ctx: &Ctx) -> Value {
             "port": ctx.port,
             "exportRoots": ctx.export_roots,
             "libraryRoots": ctx.library_roots,
+            "exportStripsGps": !ctx.export_keep_gps,
         },
         "frontend": frontend,
         "image": field("image"),
@@ -567,6 +569,8 @@ async fn export(ctx: &Ctx, args: &Args) -> Res {
         Some("skip") => "skip",
         Some(_) => return Err(bad("\"onConflict\" must be unique, overwrite or skip.")),
     };
+    let strip_gps = export_privacy::strip_gps(opt_bool(args, "stripGps")?, ctx.export_keep_gps)
+        .map_err(|e| error(403, "metadata_locked", &e))?;
     let request = json!({
         "paths": paths,
         "folder": folder,
@@ -574,7 +578,7 @@ async fn export(ctx: &Ctx, args: &Args) -> Res {
         "quality": quality.unwrap_or(90),
         "longEdge": long_edge,
         "keepMetadata": opt_bool(args, "keepMetadata")?.unwrap_or(true),
-        "stripGps": opt_bool(args, "stripGps")?.unwrap_or(false),
+        "stripGps": strip_gps,
         "onConflict": on_conflict,
     });
     let started = ask(ctx, "export", request, Duration::from_secs(30)).await?;

@@ -44,6 +44,10 @@ fn copy_full_exif_from_source(
             {
                 continue;
             }
+            // Fork: with strip_gps also drop MakerNote, Body/Lens/Camera/Adobe serial numbers.
+            if strip_gps && matches!(tag.as_u16(), 0x927c | 0xa431 | 0xa435 | 0xc62f | 0xfde9) {
+                continue;
+            }
             metadata.set_tag(tag.clone());
             copied_any = true;
         }

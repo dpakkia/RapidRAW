@@ -43,6 +43,9 @@ pub struct Ctx {
     /// Folders whose photos, sub-folders and LUTs the agent may name (see
     /// `paths::library_roots_from_env`).
     pub library_roots: Vec<PathBuf>,
+    /// The user started the app with `RAPIDRAW_AGENT_EXPORT_KEEP_GPS=1` (see `export_privacy`).
+    /// Off by default: agent exports lose GPS and serial numbers.
+    pub export_keep_gps: bool,
     /// One agent render at a time, so the agent cannot starve the editor's GPU work.
     pub render_slot: Semaphore,
 }
@@ -65,6 +68,7 @@ impl Ctx {
             backend,
             export_roots,
             library_roots,
+            export_keep_gps: false,
             render_slot: Semaphore::new(1),
         }
     }
