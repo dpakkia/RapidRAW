@@ -19,6 +19,7 @@ import { Invokes } from '../types/invokes';
 import { ImageFlag, ImageFile } from '../types/library';
 import { Mask } from '../types/masks';
 import { ConflictAction, ExportColorSpace, ExportSettings, Status } from '../types/export';
+import { agentContentCredentials } from './contentCredentials';
 import type { Preset } from '../types/editor';
 import {
   Adjustments,
@@ -875,6 +876,7 @@ const exportImages = async (args: Args) => {
     exportMasks: false,
     watermark: null,
     onConflict: args.onConflict as ConflictAction,
+    ...agentContentCredentials(args.format),
   };
   const expectedFiles = await Promise.all(
     paths.map(async (p) => {
@@ -907,7 +909,14 @@ const exportImages = async (args: Args) => {
     setExportState({ status: Status.Error, errorMessage: String(err) });
     throw new AgentError('export_failed', String(err));
   }
-  return { started: true, paths, folder: args.folder, format: args.format, expectedFiles };
+  return {
+    started: true,
+    paths,
+    folder: args.folder,
+    format: args.format,
+    expectedFiles,
+    contentCredentials: Boolean(exportSettings.contentCredentials),
+  };
 };
 
 const exportStatus = () => reportExportStatus(useProcessStore.getState().exportState, lastFinishedExport);

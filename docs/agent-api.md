@@ -176,8 +176,11 @@ answers with `image/jpeg` instead.
   - `format`: `jpeg`, `png`, `tiff`, `webp`, `jxl`, `avif`; `onConflict`: `unique` (never
     overwrite), `overwrite`, `skip`; `paths` default: the open photo.
   - Flushes the open photo, then calls `export_images` like the export panel: the export bar shows in
-    the window. Without `wait` → `{ started, paths, folder, format, expectedFiles }`; with `wait`
-    (max 600 s) → `{ started, result }`.
+    the window. Without `wait` → `{ started, paths, folder, format, expectedFiles, contentCredentials }`;
+    with `wait` (max 600 s) → `{ started, result }`.
+  - `contentCredentials` (vf-release build only): `true` when the JPEGs are signed with C2PA
+    Content Credentials. The agent cannot choose: it follows the "Content Credentials" switch and
+    author of the export panel, like a manual export (JPEG only, off by default).
 - `GET /v1/export/status` → `{ status, progress, destination, exportedCount, skippedCount, error }`
   (the window resets a finished export to `idle` after 5 s: until the next export starts, the
   route keeps reporting its final `success`/`error`/`cancelled` state, with `finishedAt` in epoch ms)
