@@ -1,3 +1,8 @@
+> [!NOTE]
+> **This is a modified fork of [RapidRAW](https://github.com/CyberTimon/RapidRAW) v1.7.2 by CyberTimon, maintained by dpakkia since December 2026.**
+> Changes: local agent API + MCP server, Content Credentials (C2PA) signing, export privacy defaults.
+> Not affiliated with the original project. What changed, how to turn it on, security and license: [FORK.md](FORK.md).
+
 <p align="center">
   <img src="https://raw.githubusercontent.com/CyberTimon/RapidRAW/assets/.github/assets/editor.jpg" alt="RapidRAW Editor">
 </p>
