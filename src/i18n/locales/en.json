@@ -1144,6 +1144,8 @@
       "authorPlaceholder": "Your name",
       "jpegOnly": "Available for JPEG exports only.",
       "sign": "Sign with Content Credentials (C2PA)",
+      "sourceThumbnail": "Include original shot thumbnail",
+      "sourceThumbnailWarning": "Shows the shot before your edits, including anything you cropped out or removed.",
       "tooltip": "Adds a signed record of the source file type and the edits made in RapidRAW. Signed offline with a certificate created on this computer: other apps show a valid signature from an unrecognized signer, without a trusted timestamp."
     },
     "destination": {

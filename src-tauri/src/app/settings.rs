@@ -405,6 +405,9 @@ pub struct ExportPreset {
     /// Optional author written into the Content Credentials manifest.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_credentials_author: Option<String>,
+    /// Embed a thumbnail of the original shot in the Content Credentials.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_credentials_source_thumbnail: Option<bool>,
 }
 
 pub fn default_export_presets() -> Vec<ExportPreset> {
@@ -460,6 +463,7 @@ pub fn default_export_presets() -> Vec<ExportPreset> {
             on_conflict: Some(ConflictAction::CreateUnique),
             content_credentials: Some(false),
             content_credentials_author: None,
+            content_credentials_source_thumbnail: Some(false),
         },
         ExportPreset {
             id: "default-fast".to_string(),
@@ -512,6 +516,7 @@ pub fn default_export_presets() -> Vec<ExportPreset> {
             on_conflict: Some(ConflictAction::CreateUnique),
             content_credentials: Some(false),
             content_credentials_author: None,
+            content_credentials_source_thumbnail: Some(false),
         },
     ]
 }

@@ -103,9 +103,57 @@ pub fn generate() -> Result<SignerMaterial, String> {
     })
 }
 
+/// Result of looking up the stored private key in the credential store.
+pub enum StoredKey {
+    Found(String),
+    /// No key stored yet (the credential store reported "no entry").
+    Missing,
+    /// The store failed for another reason (access denied, locked...).
+    Unavailable(String),
+}
+
+/// What to do with the local signing identity.
+#[derive(Debug, PartialEq, Eq)]
+pub enum IdentityPlan {
+    /// Use the stored chain with this key.
+    Reuse(String),
+    /// Create a new chain and key (replacing any stored ones).
+    Create,
+}
+
+/// Decides whether to reuse or create the identity. Only a missing key (or a
+/// missing / outdated chain) leads to a new identity; a credential-store error
+/// is reported and must not overwrite the existing key.
+pub fn plan_identity(chain_matches: bool, key: StoredKey) -> Result<IdentityPlan, String> {
+    match key {
+        StoredKey::Unavailable(e) => Err(format!(
+            "Could not read the Content Credentials signing key from the credential store \
+             ({e}). Unlock it or allow access, then export again."
+        )),
+        StoredKey::Found(key_pem) if chain_matches => Ok(IdentityPlan::Reuse(key_pem)),
+        StoredKey::Found(_) | StoredKey::Missing => Ok(IdentityPlan::Create),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_missing_key_creates_an_identity() {
+        let found = || StoredKey::Found("pem".to_string());
+        assert_eq!(
+            plan_identity(true, found()),
+            Ok(IdentityPlan::Reuse("pem".to_string()))
+        );
+        assert_eq!(plan_identity(false, found()), Ok(IdentityPlan::Create));
+        assert_eq!(
+            plan_identity(true, StoredKey::Missing),
+            Ok(IdentityPlan::Create)
+        );
+        assert!(plan_identity(true, StoredKey::Unavailable("denied".into())).is_err());
+        assert!(plan_identity(false, StoredKey::Unavailable("locked".into())).is_err());
+    }
 
     #[test]
     fn generates_two_certificate_chain() {

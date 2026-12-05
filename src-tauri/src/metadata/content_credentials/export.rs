@@ -20,6 +20,8 @@ pub struct ExportCredentials {
     author: Option<String>,
     generator_name: String,
     generator_version: String,
+    include_source_thumbnail: bool,
+    source_thumbnail: Option<Vec<u8>>,
 }
 
 impl ExportCredentials {
@@ -46,6 +48,8 @@ impl ExportCredentials {
             title: output_path.file_name().and_then(|n| n.to_str()),
             author: self.author.as_deref(),
             actions: &self.actions,
+            include_source_thumbnail: self.include_source_thumbnail,
+            source_thumbnail: self.source_thumbnail.as_deref(),
             redact_metadata: self.redact_metadata,
         };
         let sign = |bytes: &[u8]| {
@@ -147,7 +151,35 @@ pub fn prepare(
         author: super::sign::normalize_author(settings.content_credentials_author.as_deref()),
         generator_name: super::sign::claim_generator_name(&app.package_info().name),
         generator_version: app.package_info().version.to_string(),
+        include_source_thumbnail: settings.content_credentials_source_thumbnail,
+        source_thumbnail: settings
+            .content_credentials_source_thumbnail
+            .then(|| source_thumbnail(app, source_path))
+            .flatten(),
     }))
+}
+
+/// Metadata-free JPEG (long edge ~1024 px) of the untouched source shot: the
+/// camera's embedded preview for RAW files, otherwise a default render without
+/// crop. Re-encoded from pixels, so no EXIF/XMP/GPS is carried over.
+#[cfg(not(target_os = "android"))]
+fn source_thumbnail(app: &tauri::AppHandle, source_path: &Path) -> Option<Vec<u8>> {
+    let start = std::time::Instant::now();
+    let image = crate::library::thumbnails::generate_untouched_thumbnail(
+        &source_path.to_string_lossy(),
+        app,
+    )
+    .map_err(|e| log::warn!("Content Credentials: no source thumbnail ({e})"))
+    .ok()?;
+    let jpeg = super::sign::thumbnail_jpeg(&image)
+        .map_err(|e| log::warn!("Content Credentials: {e}"))
+        .ok()?;
+    log::info!(
+        "Content Credentials: source thumbnail in {} ms ({} bytes)",
+        start.elapsed().as_millis(),
+        jpeg.len()
+    );
+    Some(jpeg)
 }
 
 /// Persistent signing identity, one per installation: certificate chain in the
@@ -161,7 +193,9 @@ mod identity {
     use serde::{Deserialize, Serialize};
     use tauri::Manager;
 
-    use super::super::signer::{SIGNER_NAME, SignerMaterial, generate};
+    use super::super::signer::{
+        IdentityPlan, SIGNER_NAME, SignerMaterial, StoredKey, generate, plan_identity,
+    };
 
     const FOLDER: &str = "content_credentials";
     const CHAIN_FILE: &str = "signer.json";
@@ -204,13 +238,22 @@ mod identity {
             .ok()
             .and_then(|bytes| serde_json::from_slice::<StoredChain>(&bytes).ok())
             .filter(|stored| stored.name == SIGNER_NAME);
-        let material = match stored.zip(entry.get_password().ok()) {
-            Some((stored, key_pem)) => SignerMaterial {
+        // Only a missing key creates a new identity. Any other credential-store
+        // error (access denied, locked keychain) fails the signed export and
+        // leaves the existing key untouched.
+        let key = match entry.get_password() {
+            Ok(key_pem) => StoredKey::Found(key_pem),
+            Err(keyring_core::Error::NoEntry) => StoredKey::Missing,
+            Err(e) => StoredKey::Unavailable(e.to_string()),
+        };
+        let plan = plan_identity(stored.is_some(), key)?;
+        let material = match (plan, stored) {
+            (IdentityPlan::Reuse(key_pem), Some(stored)) => SignerMaterial {
                 name: stored.name,
                 chain_pem: stored.chain_pem,
                 key_pem,
             },
-            None => {
+            _ => {
                 let material = generate()?;
                 entry
                     .set_password(&material.key_pem)

@@ -1039,6 +1039,7 @@ rapidraw export /path/to/photos --output /path/to/output_dir --on-conflict overw
 | `--on-conflict <action>`   | What to do when an output file already exists                          | _(See below)_     |
 | `--content-credentials`    | Sign JPEG output with C2PA Content Credentials (local certificate)     | `false`           |
 | `--content-credentials-author <name>` | Author written into the Content Credentials (with `--content-credentials`) | _(none)_ |
+| `--content-credentials-source-thumbnail` | Also embed a metadata-free thumbnail of the original, uncropped shot (with `--content-credentials`) | `false` |
 
 `--color-space` accepts `srgb`, `display-p3`, `adobe-rgb`, `prophoto-rgb` and `rec2020`.
 

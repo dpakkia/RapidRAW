@@ -134,6 +134,10 @@ pub struct ExportSettings {
     /// Optional author written into the manifest (`cawg.metadata` dc:creator).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_credentials_author: Option<String>,
+    /// Also embed a thumbnail of the untouched source shot as the ingredient
+    /// thumbnail (shows what was cropped or removed). Off by default.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub content_credentials_source_thumbnail: bool,
 }
 
 fn default_hdr_headroom() -> f32 {

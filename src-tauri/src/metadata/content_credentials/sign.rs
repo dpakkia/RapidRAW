@@ -56,7 +56,27 @@ fn raw_mime(ext: &str) -> &'static str {
 /// Adds the source file as the `parentOf` ingredient. Readable formats bring
 /// their own manifest along (camera -> RapidRAW chain); other formats become a
 /// metadata-only ingredient. The title is neutral: no original file name.
-fn add_source_ingredient(builder: &mut Builder, source_path: &Path) -> Result<(), String> {
+fn add_source_ingredient(
+    builder: &mut Builder,
+    source_path: &Path,
+    source_thumbnail: Option<&[u8]>,
+) -> Result<(), String> {
+    // The optional original-shot thumbnail is only added to sources without a
+    // C2PA manifest of their own: a signed source keeps its chain thumbnail
+    // (c2pa-rs does not link it when that manifest is invalid, so check the
+    // manifest itself, not just the ingredient's thumbnail reference).
+    let attach = |ingredient: &mut Ingredient| -> Result<(), String> {
+        if let Some(thumb) = source_thumbnail
+            && ingredient.thumbnail_ref().is_none()
+            && ingredient.manifest_data_ref().is_none()
+            && ingredient.active_manifest().is_none()
+        {
+            ingredient
+                .set_thumbnail("image/jpeg", thumb.to_vec())
+                .map_err(|e| format!("Could not attach the source thumbnail: {e}"))?;
+        }
+        Ok(())
+    };
     let ext = source_path
         .extension()
         .and_then(|e| e.to_str())
@@ -74,7 +94,7 @@ fn add_source_ingredient(builder: &mut Builder, source_path: &Path) -> Result<()
             Ok(file) => {
                 let mut stream = BufReader::new(file);
                 match builder.add_ingredient_from_stream(json, mime, &mut stream) {
-                    Ok(_) => return Ok(()),
+                    Ok(ingredient) => return attach(ingredient),
                     Err(e) => log::warn!(
                         "C2PA: source not readable as ingredient ({e}); using metadata only"
                     ),
@@ -89,18 +109,48 @@ fn add_source_ingredient(builder: &mut Builder, source_path: &Path) -> Result<()
     let format = mime_for_path(source_path).unwrap_or_else(|| raw_mime(&ext));
     let json = serde_json::json!({ "title": title, "format": format, "relationship": "parentOf" })
         .to_string();
-    let ingredient =
+    let mut ingredient =
         Ingredient::from_json(&json).map_err(|e| format!("Invalid ingredient: {e}"))?;
+    attach(&mut ingredient)?;
     builder.add_ingredient(ingredient);
     Ok(())
 }
 
-/// Assertion label prefixes that can carry EXIF/GPS or other personal metadata.
-const METADATA_ASSERTIONS: &[&str] = &["stds.exif", "c2pa.metadata", "cawg.metadata"];
+/// Source-manifest assertions that can carry EXIF/GPS, other personal metadata
+/// or the photographer's identity. Redacted with "strip GPS" / "don't keep metadata".
+const METADATA_ASSERTIONS: &[&str] = &[
+    "stds.exif",
+    "c2pa.metadata",
+    "cawg.metadata",
+    "cawg.identity",
+];
+/// Source-manifest thumbnails: they show the whole, uncropped shot. Redacted
+/// unless the user asked to include the original shot thumbnail.
+const THUMBNAIL_ASSERTIONS: &[&str] = &["c2pa.thumbnail.claim", "c2pa.thumbnail.ingredient"];
 
-/// Redacts metadata assertions (EXIF, GPS...) from every manifest carried by the
-/// source, so "strip GPS" / "don't keep metadata" also apply to a camera manifest.
-fn redact_source_metadata(builder: &mut Builder, source_path: &Path) -> Result<usize, String> {
+/// Assertions that are safe to redact: c2pa-rs (like the spec) refuses actions
+/// and hash bindings, so those are never selected.
+fn redactable(label: &str, redact_metadata: bool, redact_thumbnails: bool) -> bool {
+    let matches = |prefixes: &[&str]| prefixes.iter().any(|p| label.starts_with(p));
+    !label.starts_with("c2pa.actions")
+        && !label.starts_with("c2pa.hash.")
+        && ((redact_metadata && matches(METADATA_ASSERTIONS))
+            || (redact_thumbnails && matches(THUMBNAIL_ASSERTIONS)))
+}
+
+/// Redacts assertions from every manifest carried by the source, so the export
+/// settings also apply to a camera or editor manifest further up the chain.
+/// Uses each claim's full list of hashed assertion URIs, which (unlike the
+/// manifest's assertion list) also includes thumbnails.
+fn redact_source_assertions(
+    builder: &mut Builder,
+    source_path: &Path,
+    redact_metadata: bool,
+    redact_thumbnails: bool,
+) -> Result<usize, String> {
+    if !redact_metadata && !redact_thumbnails {
+        return Ok(0);
+    }
     let Some(mime) = mime_for_path(source_path) else {
         return Ok(0);
     };
@@ -113,16 +163,17 @@ fn redact_source_metadata(builder: &mut Builder, source_path: &Path) -> Result<u
         return Ok(0);
     };
     let mut uris = Vec::new();
-    for (label, manifest) in reader.manifests() {
-        for assertion in manifest.assertions() {
-            if METADATA_ASSERTIONS
-                .iter()
-                .any(|p| assertion.label().starts_with(p))
-            {
-                uris.push(format!(
-                    "self#jumbf=/c2pa/{label}/c2pa.assertions/{}",
-                    assertion.label_with_instance()
-                ));
+    for (manifest_label, manifest) in reader.manifests() {
+        for reference in manifest.assertion_references() {
+            let url = reference.url();
+            let Some((_, label)) = url.rsplit_once("c2pa.assertions/") else {
+                continue;
+            };
+            if redactable(label, redact_metadata, redact_thumbnails) {
+                let uri = format!("self#jumbf=/c2pa/{manifest_label}/c2pa.assertions/{label}");
+                if !uris.contains(&uri) {
+                    uris.push(uri);
+                }
             }
         }
     }
@@ -158,6 +209,13 @@ pub struct ManifestInfo<'a> {
     /// declaration, not a verified identity.
     pub author: Option<&'a str>,
     pub actions: &'a [PlannedAction],
+    /// "Include original shot thumbnail": keep the source manifest's own
+    /// thumbnail, or add `source_thumbnail` when it has none. When false, the
+    /// source manifests' thumbnails are redacted.
+    pub include_source_thumbnail: bool,
+    /// Metadata-free JPEG of the untouched source shot (only used when
+    /// `include_source_thumbnail` is set and the source has no thumbnail).
+    pub source_thumbnail: Option<&'a [u8]>,
     /// Remove EXIF/GPS assertions from the source's own manifests.
     pub redact_metadata: bool,
 }
@@ -181,13 +239,19 @@ pub fn sign_jpeg(
     builder.set_claim_generator_info(generator);
     builder.definition.title = info.title.map(str::to_string);
 
-    add_source_ingredient(&mut builder, source_path)?;
+    let source_thumbnail = info
+        .source_thumbnail
+        .filter(|_| info.include_source_thumbnail);
+    add_source_ingredient(&mut builder, source_path, source_thumbnail)?;
     for action in info.actions {
         builder.add_action(action.to_json()).map_err(fail)?;
     }
-    if info.redact_metadata {
-        redact_source_metadata(&mut builder, source_path)?;
-    }
+    redact_source_assertions(
+        &mut builder,
+        source_path,
+        info.redact_metadata,
+        !info.include_source_thumbnail,
+    )?;
     // Keep every action in the single "created" actions assertion that also holds
     // the automatic c2pa.opened: validators such as Verify show only that one.
     for assertion in builder
