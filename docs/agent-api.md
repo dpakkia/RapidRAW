@@ -180,7 +180,8 @@ answers with `image/jpeg` instead.
     with `wait` (max 600 s) → `{ started, result }`.
   - `contentCredentials` (vf-release build only): `true` when the JPEGs are signed with C2PA
     Content Credentials. The agent cannot choose: it follows the "Content Credentials" switch and
-    author of the export panel, like a manual export (JPEG only, off by default).
+    author of the export panel (the last used export preset in `settings.json`), like a manual
+    export (JPEG only, off by default).
 - `GET /v1/export/status` → `{ status, progress, destination, exportedCount, skippedCount, error }`
   (the window resets a finished export to `idle` after 5 s: until the next export starts, the
   route keeps reporting its final `success`/`error`/`cancelled` state, with `finishedAt` in epoch ms)
