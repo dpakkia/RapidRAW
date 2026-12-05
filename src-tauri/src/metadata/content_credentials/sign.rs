@@ -12,9 +12,22 @@ use super::actions::PlannedAction;
 use super::reader::{mime_for_path, shared_context};
 use super::signer::SignerMaterial;
 
-pub const CLAIM_GENERATOR_NAME: &str = "RapidRAW";
-/// This is a fork: never present the manifest as an official RapidRAW build.
-pub const CLAIM_GENERATOR_VERSION: &str = "1.7.2-vf-c2pa";
+/// Fallback claim generator name when the app name is unknown.
+pub const CLAIM_GENERATOR_FALLBACK: &str = "RapidRAW";
+
+/// Claim generator name derived from the running app's product name
+/// (e.g. "RapidRAW C2PA", "RapidRAW VF"). A name without "RapidRAW" is kept but
+/// marked as based on RapidRAW; an empty name falls back to "RapidRAW".
+pub fn claim_generator_name(product_name: &str) -> String {
+    let name = product_name.trim();
+    if name.is_empty() {
+        CLAIM_GENERATOR_FALLBACK.to_string()
+    } else if name.to_ascii_lowercase().contains("rapidraw") {
+        name.to_string()
+    } else {
+        format!("{name} (RapidRAW)")
+    }
+}
 const THUMBNAIL_EDGE: u32 = 1024;
 const THUMBNAIL_QUALITY: u8 = 80;
 
@@ -136,6 +149,9 @@ pub fn normalize_author(author: Option<&str>) -> Option<String> {
 
 /// What the manifest says about the exported file.
 pub struct ManifestInfo<'a> {
+    /// Claim generator name and version (from the running app).
+    pub generator_name: &'a str,
+    pub generator_version: Option<&'a str>,
     /// `dc:title` of the manifest: the exported file name.
     pub title: Option<&'a str>,
     /// Author, written as `dc:creator` in a `cawg.metadata` assertion. This is a
@@ -158,8 +174,10 @@ pub fn sign_jpeg(
 
     let mut builder = Builder::from_shared_context(&shared_context());
     builder.set_intent(BuilderIntent::Edit);
-    let mut generator = ClaimGeneratorInfo::new(CLAIM_GENERATOR_NAME);
-    generator.set_version(CLAIM_GENERATOR_VERSION);
+    let mut generator = ClaimGeneratorInfo::new(info.generator_name);
+    if let Some(version) = info.generator_version.filter(|v| !v.is_empty()) {
+        generator.set_version(version);
+    }
     builder.set_claim_generator_info(generator);
     builder.definition.title = info.title.map(str::to_string);
 
@@ -209,4 +227,24 @@ pub fn sign_jpeg(
         .sign(signer.as_ref(), "image/jpeg", &mut source, &mut dest)
         .map_err(fail)?;
     Ok(dest.into_inner())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generator_name_comes_from_the_app() {
+        assert_eq!(claim_generator_name("RapidRAW C2PA"), "RapidRAW C2PA");
+        assert_eq!(claim_generator_name(" RapidRAW VF "), "RapidRAW VF");
+        assert_eq!(claim_generator_name("PhotoTool"), "PhotoTool (RapidRAW)");
+        assert_eq!(claim_generator_name(""), "RapidRAW");
+    }
+
+    #[test]
+    fn author_is_trimmed() {
+        assert_eq!(normalize_author(Some("  Ada ")), Some("Ada".to_string()));
+        assert_eq!(normalize_author(Some("   ")), None);
+        assert_eq!(normalize_author(None), None);
+    }
 }

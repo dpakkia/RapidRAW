@@ -36,6 +36,7 @@ pub struct HeadlessExportSession {
     pub export_original: Option<OriginalExportOptions>,
     pub on_conflict: Option<ConflictAction>,
     pub content_credentials: bool,
+    pub content_credentials_author: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -97,6 +98,7 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
         let mut original_keep_exposure = false;
         let mut on_conflict = None;
         let mut content_credentials = false;
+        let mut content_credentials_author = None;
 
         if let Some(src) = iter.next()
             && !src.starts_with('-')
@@ -189,6 +191,9 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
                 "--original-no-crop" => original_crop = false,
                 "--original-keep-exposure" => original_keep_exposure = true,
                 "--content-credentials" => content_credentials = true,
+                "--content-credentials-author" => {
+                    content_credentials_author = iter.next().cloned();
+                }
                 "--adjustments" => {
                     if let Some(adj) = iter.next() {
                         adjustments_override = Some(adj.clone());
@@ -238,6 +243,7 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
             }),
             on_conflict,
             content_credentials,
+            content_credentials_author,
         });
     }
 

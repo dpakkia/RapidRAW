@@ -15,6 +15,7 @@ import { AppSettings } from '../types/settings';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useWatermarkStore } from '../store/useWatermarkStore';
 import { watermarkFromPreset, watermarkPresetFields } from '../utils/watermark';
+import { takeLegacyContentCredentials } from '../components/panel/right/ContentCredentialsExportOptions';
 
 type SessionSettings = Omit<ExportPreset, 'id' | 'name'>;
 
@@ -76,6 +77,8 @@ export function useExportSettings() {
   const [destinationType, setDestinationType] = useState<string>('customFolder');
   const [subfolder, setSubfolder] = useState<string>('');
   const [onConflict, setOnConflict] = useState<ConflictAction>(ConflictAction.CreateUnique);
+  const [contentCredentials, setContentCredentials] = useState(false);
+  const [contentCredentialsAuthor, setContentCredentialsAuthor] = useState('');
 
   const handleApplyPreset = useCallback((preset: SessionSettings) => {
     setFileFormat(preset.fileFormat);
@@ -111,6 +114,8 @@ export function useExportSettings() {
     setDestinationType(preset.destinationType || 'customFolder');
     setSubfolder(preset.subfolder || '');
     setOnConflict(preset.onConflict ?? ConflictAction.CreateUnique);
+    setContentCredentials(preset.contentCredentials ?? false);
+    setContentCredentialsAuthor(preset.contentCredentialsAuthor ?? '');
   }, []);
 
   const currentSettingsObject = useMemo(
@@ -148,6 +153,8 @@ export function useExportSettings() {
       destinationType,
       subfolder,
       onConflict,
+      contentCredentials,
+      contentCredentialsAuthor,
     }),
     [
       fileFormat,
@@ -183,6 +190,8 @@ export function useExportSettings() {
       destinationType,
       subfolder,
       onConflict,
+      contentCredentials,
+      contentCredentialsAuthor,
     ],
   );
 
@@ -192,6 +201,10 @@ export function useExportSettings() {
       ? { ...restored, ...watermarkPresetFields(useWatermarkStore.getState().watermark) }
       : lastUsed;
     if (source) handleApplyPreset(source);
+    // One-time import of the Content Credentials options that older builds kept in localStorage.
+    const legacy = takeLegacyContentCredentials();
+    if (legacy?.enabled !== undefined) setContentCredentials(legacy.enabled);
+    if (legacy?.author !== undefined) setContentCredentialsAuthor(legacy.author);
     setReady(true);
   }, [ready, restored, settingsLoaded, lastUsed, handleApplyPreset]);
 
@@ -267,6 +280,10 @@ export function useExportSettings() {
     setSubfolder,
     onConflict,
     setOnConflict,
+    contentCredentials,
+    setContentCredentials,
+    contentCredentialsAuthor,
+    setContentCredentialsAuthor,
     handleApplyPreset,
     currentSettingsObject,
   };

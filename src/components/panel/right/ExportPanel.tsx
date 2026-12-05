@@ -40,10 +40,7 @@ import { Panel } from '../../../types/ui';
 import ExportPresetsList from './ExportPresetsList';
 import VideoExportSection from './VideoExportSection';
 import WatermarkSection from './WatermarkSection';
-import ContentCredentialsExportOptions, {
-  contentCredentialsExportSettings,
-  useContentCredentialsExport,
-} from './ContentCredentialsExportOptions';
+import ContentCredentialsExportOptions, { contentCredentialsExportSettings } from './ContentCredentialsExportOptions';
 import { lastUsedPreset, saveLastUsedPreset, useExportSettings } from '../../../hooks/useExportSettings';
 import { useOsPlatform } from '../../../hooks/useOsPlatform';
 import { useDisplayStatus } from '../../../hooks/useDisplayStatus';
@@ -232,6 +229,10 @@ export default function ExportPanel({
     setSubfolder,
     onConflict,
     setOnConflict,
+    contentCredentials: contentCredentialsEnabled,
+    setContentCredentials,
+    contentCredentialsAuthor,
+    setContentCredentialsAuthor,
   } = useExportSettings();
 
   const adjustmentsRef = useRef(useEditorStore.getState().adjustments);
@@ -288,7 +289,12 @@ export default function ExportPanel({
         ? t('export.file.hdrPreviewOff')
         : null;
   const isAndroid = osPlatform === 'android';
-  const contentCredentials = useContentCredentialsExport();
+  const contentCredentials = {
+    enabled: contentCredentialsEnabled,
+    author: contentCredentialsAuthor,
+    setEnabled: setContentCredentials,
+    setAuthor: setContentCredentialsAuthor,
+  };
   const canExportToImmich = useImmichExportAvailable() && !isAndroid;
   const usableDestination = (type: string) => (type === 'immich' && !canExportToImmich ? 'customFolder' : type);
   const destination = usableDestination(destinationType);

@@ -1121,7 +1121,7 @@ pub async fn run_headless_export(
         on_conflict: session.on_conflict,
         export_original: session.export_original,
         content_credentials: session.content_credentials,
-        content_credentials_author: None,
+        content_credentials_author: session.content_credentials_author,
     };
 
     let mut custom_adjustments = None;
