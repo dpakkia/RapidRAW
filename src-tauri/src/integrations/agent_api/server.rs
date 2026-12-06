@@ -202,13 +202,13 @@ pub fn bridge_error(e: BridgeError) -> HttpResponse {
         BridgeError::Frontend { code, message } => {
             let status = match code.as_str() {
                 "no_image" | "image_not_ready" | "revision_conflict" | "busy" | "no_folder"
-                | "nothing_copied" => 409,
+                | "nothing_copied" | "superseded" => 409,
                 "invalid_args" | "unknown_adjustment" | "out_of_range" => 400,
                 "not_found" => 404,
                 "unknown_action" => 501,
                 "ai_unavailable" => 503,
                 "ai_failed" | "export_failed" | "render_failed" => 502,
-                "load_timeout" => 504,
+                "load_timeout" | "ai_timeout" => 504,
                 _ => 500,
             };
             error(status, &code, &message)

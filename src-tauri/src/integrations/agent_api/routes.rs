@@ -195,19 +195,22 @@ async fn route(ctx: &Ctx, method: &str, path: &str, args: &Args) -> Result<Route
             json(json!({ "presets": preset_summaries(&items) }))
         }
         ("POST", "/v1/presets/apply") => {
-            only_keys(args, &["id", "name", "expectedRevision"])?;
+            only_keys(args, &["id", "name", "intensity", "expectedRevision"])?;
             let id = opt_str(args, "id", 128)?;
             let name = opt_str(args, "name", 128)?;
             if id.is_none() == name.is_none() {
                 return Err(bad("Give exactly one of \"id\" or \"name\"."));
             }
+            // Same range as the Amount slider of the Presets panel.
+            let intensity = opt_number(args, "intensity", 0.0, 200.0)?;
             let revision = opt_revision(args)?;
             json(
                 ask(
                     ctx,
                     "apply_preset",
-                    json!({ "id": id, "name": name, "expectedRevision": revision }),
-                    EDIT,
+                    json!({ "id": id, "name": name, "intensity": intensity, "expectedRevision": revision }),
+                    // AI masks of the preset are regenerated; the window answers before this.
+                    AI_MASK,
                 )
                 .await?,
             )

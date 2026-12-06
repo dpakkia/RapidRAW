@@ -56,6 +56,9 @@ const HINTS: Record<string, string> = {
     'GPS and serial numbers stay out of exports; only the user can change this. Retry without strip_gps.',
   ai_unavailable:
     'An AI model may be downloading or missing: check rapidraw_status (ai.modelDownload) and retry later.',
+  ai_timeout:
+    'The mask was cancelled and nothing changed. If ai.modelDownload in rapidraw_status shows a download, retry when it ends.',
+  load_timeout: 'Still loading in the window: poll rapidraw_status until it is ready instead of repeating the call.',
 };
 
 const failure = (err: unknown): CallToolResult => {
@@ -460,12 +463,20 @@ export function registerTools(server: McpServer, api: AgentClient) {
     'apply_preset',
     {
       title: 'Apply a preset',
-      description: 'Applies a preset to the open photo by id or exact name, as one undoable step.',
-      inputSchema: { id: z.string().optional(), name: z.string().optional(), expected_revision: revision },
+      description:
+        'Applies a preset to the open photo by id or exact name, as one undoable step. "intensity" works like the Amount slider of the Presets panel: the preset blended with the photo\'s defaults (50 = half way, 150 = stronger than the preset). AI masks in the preset are regenerated for this photo; "aiMasks.state" says ready, pending (still computing: check list_masks later) or failed.',
+      inputSchema: {
+        id: z.string().optional(),
+        name: z.string().optional(),
+        intensity: z.number().min(0).max(200).optional().describe('Percent, 0-200, default 100'),
+        expected_revision: revision,
+      },
       annotations: EDIT,
     },
-    ({ id, name, expected_revision }) =>
-      run(() => api.post('/v1/presets/apply', body({ id, name, expectedRevision: expected_revision }))),
+    ({ id, name, intensity, expected_revision }) =>
+      run(() =>
+        api.post('/v1/presets/apply', body({ id, name, intensity, expectedRevision: expected_revision }), AI_TIMEOUT),
+      ),
   );
 
   server.registerTool(

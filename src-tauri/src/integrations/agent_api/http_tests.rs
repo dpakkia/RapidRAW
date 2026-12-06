@@ -389,11 +389,14 @@ async fn frontend_errors_map_to_http_status() {
         ("no_image", 409),
         ("image_not_ready", 409),
         ("revision_conflict", 409),
+        ("superseded", 409),
         ("unknown_adjustment", 400),
         ("out_of_range", 400),
         ("not_found", 404),
         ("ai_unavailable", 503),
         ("ai_failed", 502),
+        ("ai_timeout", 504),
+        ("load_timeout", 504),
         ("something_else", 500),
     ];
     for (code, status) in cases {
@@ -737,6 +740,27 @@ async fn presets_luts_are_listed_and_lut_paths_checked() {
             .status,
         200
     );
+    assert!(s.frontend.last("apply_preset")["intensity"].is_null());
+    assert_eq!(
+        post(
+            &s,
+            "/v1/presets/apply",
+            json!({"id": "p1", "intensity": 150})
+        )
+        .await
+        .status,
+        200
+    );
+    assert_eq!(s.frontend.last("apply_preset")["intensity"], 150.0);
+    for bad in [json!(-1), json!(201), json!("50")] {
+        let r = post(
+            &s,
+            "/v1/presets/apply",
+            json!({"id": "p1", "intensity": bad}),
+        )
+        .await;
+        assert_eq!(r.status, 400, "{bad}");
+    }
 
     let lut = s.dir.join("look.cube").to_string_lossy().into_owned();
     assert_eq!(

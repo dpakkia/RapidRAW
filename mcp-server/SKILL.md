@@ -26,7 +26,7 @@ Ordine che di solito funziona: esposizione e bilanciamento del bianco → contra
 Valori utili da ricordare:
 
 - `exposure` è in stop (-5…5); quasi tutti gli altri slider vanno da -100 a 100 o da 0 a 100.
-- `temperature` e `tint` sono **relativi** al bianco di scatto (-100…100), non Kelvin.
+- `temperature` e `tint` sono **relativi** al bianco di scatto (-100…100), non Kelvin. Se l'utente ha preso il bianco col contagocce, `get_adjustments` lo mostra in `pickedWhiteBalance` (Kelvin) e dà già `temperature`/`tint` relativi equivalenti: partire da quelli.
 - Chiavi annidate col punto: `hsl.blues.saturation`, `colorGrading.shadows.hue`, `parametricCurve.luma.darks`.
 - `toneMapper`: `"agx"` o `"basic"`.
 
@@ -40,7 +40,7 @@ Valori utili da ricordare:
 
 ## Preset, LUT, copia
 
-- `list_presets` / `apply_preset` (per id o nome esatto). I preset con maschere AI vanno rigenerati: il risultato lo segnala con `aiMasksNeedResults`.
+- `list_presets` / `apply_preset` (per id o nome esatto; `intensity` 0-200 come il cursore Quantità del pannello, default 100: per un look leggero prova 50-70). Le maschere AI del preset vengono rigenerate per la foto: `aiMasks.state` dice `ready`, `pending` (ancora in calcolo: ricontrolla con `list_masks`) o `failed`.
 - `list_luts` / `apply_lut` con un file `.cube`/`.3dl`/HALD e `intensity` (0…100); `path: null` toglie la LUT. Dopo una LUT ricontrolla pelle, cieli e ombre.
 - `copy_adjustments` porta lo sviluppo di una foto su altre (con `keys` per copiare solo alcune regolazioni, es. `["exposure","temperature"]`). Le foto di destinazione non aperte non hanno cronologia: è una scrittura diretta del loro `.rrdata`.
 
@@ -57,6 +57,7 @@ Valori utili da ricordare:
 ## Errori e sicurezza
 
 - `revision_conflict`: l'utente (o un'altra azione) ha cambiato la foto. Rileggi con `get_adjustments` e decidi di nuovo; non forzare.
+- `ai_timeout`: la maschera è stata annullata, non è cambiato nulla. `load_timeout`: la foto o la cartella sta ancora caricando, controlla `rapidraw_status` invece di ripetere.
 - `frontend_timeout` o `client_timeout`: la finestra non ha risposto. Le richieste scadute non vengono applicate in ritardo, ma controlla comunque `rapidraw_status`/`get_adjustments` prima di ripetere. **Mai ripetere una modifica alla cieca.**
 - `export_folder_not_allowed`: esporta solo nelle cartelle di `exportRoots`.
 - `path_not_allowed`: la foto o la cartella è fuori da `libraryRoots`. Non cercare altri percorsi: chiedi all'utente.
