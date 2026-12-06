@@ -111,7 +111,10 @@ keep the roots narrow.
   nothing is open. Edits during loading → 409 `image_not_ready`. `POST /v1/library/select` answers
   only when the photo is ready.
 - **Timeouts.** Each bridge request carries the deadline of its HTTP call; if the window gets it too
-  late (busy or frozen), it drops it, so a 504 never turns into a late edit.
+  late (busy or frozen), it drops it, so a 504 never turns into a late edit. Long actions answer
+  3 s before the deadline: an AI mask is cancelled and removed (504 `ai_timeout`, nothing changed);
+  opening a folder or a photo answers 504 `load_timeout` while the photo stays selected and keeps
+  loading (poll `GET /v1/status` until `image.state` is `ready`).
 - **Saving.** The sidecar is written ~300 ms after a change; `POST /v1/flush` writes it now and
   answers after the write. Export flushes by itself.
 
@@ -131,7 +134,7 @@ answers with `image/jpeg` instead.
 | 500 | `internal_error`, `frontend_error` |
 | 502 | `ai_failed`, `render_failed`, `export_failed` |
 | 503 | `ai_unavailable` (model missing or downloading), `frontend_unavailable` |
-| 504 | `frontend_timeout` (window did not answer), `load_timeout`, `export_timeout` |
+| 504 | `frontend_timeout` (window did not answer), `load_timeout` (still loading), `ai_timeout` (mask cancelled, nothing changed), `export_timeout` |
 
 ## Routes
 
@@ -200,10 +203,14 @@ answers with `image/jpeg` instead.
 - `GET /v1/masks` → `{ path, revision, masks: [{ id, name, visible, invert, opacity, subMasks: [{ id, type, name, mode, invert, hasResult, prompt }], adjustments }] }`.
 - `POST /v1/masks/ai` `{ kind, prompt?, rect?, name?, invert?, set?, delta?, expectedRevision? }` —
   `kind` `sky`, `subject` (`rect {x,y,width,height}` in 0…1 of the image, default whole image),
-  `foreground` or `text` (`prompt` required). Reuses the `useAiMasking` handlers; the mask, its
-  result and its adjustments are one history step. Up to 300 s; the first use downloads the models
-  (sky/subject/text: EfficientSAM3, ~215 MB, into `<app data>/models`). On failure the empty mask is
-  removed and the error carries the reason (`ai_failed` / `ai_unavailable`)
+  `foreground` or `text` (`prompt` required). Calls the same Rust commands with the same arguments
+  as the `useAiMasking` handlers (`src/agentApi/aiMasks.ts`, checked against them by
+  `scripts/agent-api/aiMasks.test.mjs`), so errors come from the command, not from the toasts. The
+  mask, its result and its adjustments are one history step. Up to ~297 s, then the job is cancelled
+  (`ai_timeout`); the first use downloads the models (subject: SAM ViT-B ~109 MB; sky/text:
+  EfficientSAM3 ~215 MB plus a 169 MB text encoder for text; foreground: BiRefNet lite 224 MB; into
+  `<app data>/models`). On failure the empty mask is removed and the error carries the reason
+  (`ai_failed` / `ai_unavailable`)
   → `{ maskId, subMaskId, kind, name, revision, history }`.
 - `POST /v1/masks/update` `{ maskId, set?, delta?, name?, invert?, opacity?, visible?, expectedRevision? }` —
   mask adjustments use the mask schema (`GET /v1/schema` → `maskAdjustments`).
@@ -215,8 +222,12 @@ answers with `image/jpeg` instead.
 - `POST /v1/presets/apply` `{ id | name, intensity? = 100, expectedRevision? }` — same patch as the
   presets panel; `intensity` (0–200) is its Amount slider: the preset's values blended with the photo's
   develop defaults (curves too), masks unchanged above 0 and removed at 0 (copy of the panel's private
-  `mixAdjustments` in `src/agentApi/presetMix.ts`). AI mask results in presets are dropped
-  (`aiMasksNeedResults` tells if masks need regenerating).
+  `mixAdjustments` in `src/agentApi/presetMix.ts`). AI masks in the preset are regenerated for the
+  photo like the panel does (sidecar + AI job queue + `ai-job-result`); the answer waits for them
+  until shortly before the deadline (300 s): `aiMasks` is `null` (no AI masks) or
+  `{ state: ready | pending | failed | superseded, missing?, noResults }`; `aiMasksNeedResults` is
+  true unless `ready`. Pending results still arrive in the window later (outside the history step,
+  as in the panel).
 - `GET /v1/luts` → `{ luts: [{ name, path, isBuiltIn }] }`.
 - `POST /v1/lut/apply` `{ path | null, intensity?, expectedRevision? }` — `.cube`, `.3dl` or HALD
   image; `null` removes the LUT. Uses `load_and_parse_lut` and `withLut` like the LUT panel.

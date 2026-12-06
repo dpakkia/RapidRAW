@@ -6,7 +6,7 @@
 // ranges are checked here against the schema derived from the defaults (schema.ts).
 
 import { invoke } from '@tauri-apps/api/core';
-import { toast } from 'react-toastify';
+import { listen } from '@tauri-apps/api/event';
 import { v4 as uuidv4 } from 'uuid';
 
 import { debouncedSave, debouncedSetHistory, useEditorStore } from '../store/useEditorStore';
@@ -35,9 +35,10 @@ import {
 } from '../utils/adjustments';
 import { adjustmentsFromMetadata, getDefaultAdjustmentsFor } from '../utils/developDefaults';
 import { globalImageCache } from '../utils/ImageLRUCache';
-import { createSubMask, hasAiSubMasks, stripAiMaskResults } from '../utils/maskUtils';
+import { createSubMask, hasAiSubMasks, mergeAiMaskResults, stripAiMaskResults } from '../utils/maskUtils';
 import { getRelativeWhiteBalance, withRelativeWhiteBalance } from '../utils/whiteBalance';
 import ranges from './adjustmentRanges.json';
+import { AI_MASK_COMMANDS, AiMaskKind, aiMaskInvokeArgs, classifyAiError, timeLeft } from './aiMasks';
 import { FinishedExport, reportExportStatus, trackExport } from './exportStatus';
 import { mixAdjustments } from './presetMix';
 import {
@@ -60,7 +61,7 @@ export class AgentError extends Error {
   }
 }
 
-/** Handlers that only exist inside App (navigation) and in hooks (AI masking). */
+/** Handlers that only exist inside App (navigation). */
 export interface AgentDeps {
   handleImageSelect: (path: string, openInEditor?: boolean) => void | Promise<void>;
   handleSelectSubfolder: (
@@ -70,12 +71,6 @@ export interface AgentDeps {
     expandParents?: boolean,
     preserveEditor?: boolean,
   ) => Promise<void>;
-  ai: {
-    sky: (subMaskId: string) => Promise<void>;
-    foreground: (subMaskId: string) => Promise<void>;
-    text: (subMaskId: string, prompt: string) => Promise<void>;
-    subject: (subMaskId: string, start: { x: number; y: number }, end: { x: number; y: number }) => Promise<void>;
-  };
 }
 
 // The shape of every request is validated in Rust (src-tauri/src/integrations/agent_api/routes.rs).
@@ -353,7 +348,7 @@ const flushSave = async () => {
 const insideFolder = (path: string, root: string) =>
   path === root || (path.startsWith(root) && ['/', '\\'].includes(path[root.length] ?? ''));
 
-const openFolder = async (deps: AgentDeps, { folder }: Args) => {
+const openFolder = async (deps: AgentDeps, { folder }: Args, deadline?: number) => {
   const { rootPaths, setLibrary } = useLibraryStore.getState();
   const { appSettings, handleSettingsChange } = useSettingsStore.getState();
   const knownRoot = [...rootPaths, ...(appSettings?.pinnedFolders ?? [])].some((root) => insideFolder(folder, root));
@@ -380,14 +375,14 @@ const openFolder = async (deps: AgentDeps, { folder }: Args) => {
       const state = useLibraryStore.getState();
       return state.currentFolderPath === folder && !state.isViewLoading ? true : null;
     },
-    60_000,
-    'the folder to load',
+    timeLeft(deadline, 60_000),
+    'the folder to load (it keeps loading: check status before retrying)',
   );
   const library = useLibraryStore.getState();
   return { folder, count: library.imageList.length };
 };
 
-const openImage = async (deps: AgentDeps, { path }: Args) => {
+const openImage = async (deps: AgentDeps, { path }: Args, deadline?: number) => {
   const folder = dirnameOf(path);
   await deps.handleImageSelect(path, true);
   if (useLibraryStore.getState().currentFolderPath !== folder) {
@@ -402,8 +397,8 @@ const openImage = async (deps: AgentDeps, { path }: Args) => {
       }
       return image && image.path === path && image.isReady ? true : null;
     },
-    110_000,
-    `${basename(path)} to load`,
+    timeLeft(deadline, 110_000),
+    `${basename(path)} to load (it stays selected and keeps loading: poll status until image.state is "ready")`,
   );
   return { image: imageState(), revision, history: historyInfo() };
 };
@@ -639,19 +634,10 @@ const AI_KINDS: Record<string, Mask> = {
   text: Mask.AiText,
 };
 
-/** Captures the error toasts the AI handlers show, so the agent gets the reason too. */
-const captureErrorToasts = () => {
-  const messages: string[] = [];
-  const unsubscribe = toast.onChange((item) => {
-    if (item.status === 'added' && item.type === 'error') messages.push(String(item.content));
-  });
-  return { messages, stop: unsubscribe };
-};
-
-const createAiMask = async (deps: AgentDeps, args: Args) => {
+const createAiMask = async (args: Args, deadline?: number) => {
   const image = requireReadyImage();
   checkRevision(args.expectedRevision);
-  const kind = args.kind as string;
+  const kind = args.kind as AiMaskKind;
   const { changes } =
     Object.keys(args.set ?? {}).length || Object.keys(args.delta ?? {}).length
       ? asPatch(() => validatePatch(getSchemas().mask, INITIAL_MASK_ADJUSTMENTS, args.set, args.delta))
@@ -677,48 +663,86 @@ const createAiMask = async (deps: AgentDeps, args: Args) => {
   editor().setEditor((state) => ({
     adjustments: { ...state.adjustments, masks: [...(state.adjustments.masks || []), container] },
   }));
-
-  const toasts = captureErrorToasts();
-  try {
-    const { adjustments } = editor();
-    if (kind === 'sky') await deps.ai.sky(subMask.id);
-    else if (kind === 'foreground') await deps.ai.foreground(subMask.id);
-    else if (kind === 'text') await deps.ai.text(subMask.id, args.prompt.trim());
-    else {
-      const rotated = (adjustments.orientationSteps || 0) % 2 === 1;
-      const w = rotated ? image.height : image.width;
-      const h = rotated ? image.width : image.height;
-      const rect = args.rect ?? { x: 0, y: 0, width: 1, height: 1 };
-      await deps.ai.subject(
-        subMask.id,
-        { x: rect.x * w, y: rect.y * h },
-        { x: (rect.x + rect.width) * w, y: (rect.y + rect.height) * h },
-      );
-    }
-  } finally {
-    toasts.stop();
-  }
-  // The AI handlers committed their result through the debounced history: replace that pending
-  // entry with a single labelled one.
-  debouncedSetHistory.cancel();
-
-  const now = editor().adjustments;
-  const created = (now.masks || []).find((m) => m.id === container.id);
-  const result = created?.subMasks.find((sm) => sm.id === subMask.id);
-  if (!created || !result?.parameters?.maskDataBase64) {
-    // Remove the empty mask; restore the very same object when nothing else changed meanwhile.
+  const removeMask = () =>
+    // Restore the very same object when nothing else changed meanwhile.
     editor().setEditor((state) => {
       const masks = (state.adjustments.masks || []).filter((m) => m.id !== container.id);
       const unchanged = JSON.stringify({ ...state.adjustments, masks }) === JSON.stringify(before);
       return { adjustments: unchanged ? before : { ...state.adjustments, masks } };
     });
-    const reason = toasts.messages[0] ?? (created ? 'The model found nothing to select.' : 'The mask was removed.');
-    const downloading = modelDownload.name ? ` (model download in progress: ${modelDownload.name})` : '';
-    const unavailable = /connector|model|onnx|download|not available/i.test(reason) || modelDownload.error;
+
+  // Same command and arguments as the useAiMasking handler, called here to get the real error.
+  const { adjustments } = editor();
+  const rotated = (adjustments.orientationSteps || 0) % 2 === 1;
+  const w = rotated ? image.height : image.width;
+  const h = rotated ? image.width : image.height;
+  const rect = args.rect ?? { x: 0, y: 0, width: 1, height: 1 };
+  const invokeArgs = aiMaskInvokeArgs(kind, adjustments, image.path, subMask.id, {
+    prompt: args.prompt,
+    startPoint: { x: rect.x * w, y: rect.y * h },
+    endPoint: { x: (rect.x + rect.width) * w, y: (rect.y + rect.height) * h },
+  });
+
+  // Cancel the work shortly before the HTTP call times out: a timeout then means "not applied".
+  let timedOut = false;
+  const budget = timeLeft(deadline, 300_000);
+  const timer = setTimeout(() => {
+    timedOut = true;
+    invoke(Invokes.CancelAiTask, { taskId: subMask.id }).catch(() => undefined);
+  }, budget);
+  const { registerAiTask, unregisterAiTask } = useProcessStore.getState();
+  registerAiTask(subMask.id, kind);
+  let parameters: Record<string, unknown> | null = null;
+  let failure: string | null = null;
+  try {
+    const { noResult, ...rest } = await invoke<Record<string, unknown>>(AI_MASK_COMMANDS[kind], invokeArgs);
+    parameters = rest;
+    if (noResult) failure = String(noResult);
+  } catch (err) {
+    failure = String(err);
+  } finally {
+    clearTimeout(timer);
+    unregisterAiTask(subMask.id);
+  }
+
+  if (timedOut || (deadline && Date.now() > deadline - 1000)) {
+    removeMask();
     throw new AgentError(
-      unavailable ? 'ai_unavailable' : 'ai_failed',
-      `${kind} mask failed: ${reason}${downloading}${modelDownload.error ? ` Last model error: ${modelDownload.error}` : ''}`,
+      'ai_timeout',
+      `${kind} mask took longer than ${Math.round(budget / 1000)} s and was cancelled; nothing was changed.${
+        modelDownload.name ? ` A model is still downloading (${modelDownload.name}): try again when it is done.` : ''
+      }`,
     );
+  }
+  if (!failure && !parameters?.maskDataBase64) failure = 'The model found nothing to select.';
+  if (failure) {
+    removeMask();
+    const downloading = modelDownload.name ? ` (model download in progress: ${modelDownload.name})` : '';
+    throw new AgentError(
+      String(failure).includes('cancelled') ? 'ai_failed' : classifyAiError(failure, modelDownload.error),
+      `${kind} mask failed: ${failure}${downloading}${modelDownload.error ? ` Last model error: ${modelDownload.error}` : ''}`,
+    );
+  }
+
+  editor().patchesSentToBackend.delete(subMask.id);
+  editor().setEditor((state) => ({
+    adjustments: {
+      ...state.adjustments,
+      masks: (state.adjustments.masks || []).map((m) =>
+        m.id !== container.id
+          ? m
+          : {
+              ...m,
+              subMasks: m.subMasks.map((sm) =>
+                sm.id === subMask.id ? { ...sm, parameters: { ...(sm.parameters || {}), ...parameters } } : sm,
+              ),
+            },
+      ),
+    },
+  }));
+  const now = editor().adjustments;
+  if (!(now.masks || []).some((m) => m.id === container.id)) {
+    throw new AgentError('superseded', 'The mask was removed in the window meanwhile.');
   }
   editor().pushHistory(
     now,
@@ -813,7 +837,46 @@ const mixedPresetPatch = async (preset: Preset, intensity: number, path: string)
   return mixed;
 };
 
-const applyPreset = async ({ id, name, intensity, expectedRevision }: Args) => {
+const missingAiResults = (ids: Set<string>) =>
+  (editor().adjustments.masks || [])
+    .flatMap((m) => m.subMasks)
+    .filter((sm) => ids.has(sm.id) && !sm.parameters?.maskDataBase64).length;
+
+/**
+ * Same as resolvePresetAiMasks in PresetsPanel.tsx (private there): the preset's masks go to the
+ * sidecar, Rust queues AI jobs for the photo and the existing "ai-job-result" listener puts the
+ * results into the editor. The agent then waits for them until shortly before its deadline.
+ */
+const resolvePresetAiMasks = async (presetMasks: MaskContainer[], path: string, deadline?: number) => {
+  const ids = new Set(presetMasks.flatMap((m) => m.subMasks).map((sm) => sm.id));
+  const noResults: string[] = [];
+  const stopListening = await listen<{ path: string; noResults: string[] }>('ai-job-result', (event) => {
+    if (event.payload.path === path) noResults.push(...event.payload.noResults);
+  });
+  try {
+    debouncedSave.flush();
+    await invoke(Invokes.ApplyAdjustmentsToPaths, { paths: [path], adjustments: { masks: presetMasks } });
+    const meta = await invoke<{ adjustments?: { masks?: MaskContainer[] } }>(Invokes.LoadMetadata, { path });
+    if (meta?.adjustments?.masks && editor().selectedImage?.path === path) {
+      const sidecarMasks = meta.adjustments.masks;
+      editor().setEditor((state) => ({
+        adjustments: { ...state.adjustments, masks: mergeAiMaskResults(state.adjustments.masks || [], sidecarMasks) },
+      }));
+    }
+    const until = Date.now() + timeLeft(deadline, 120_000);
+    while (missingAiResults(ids) > 0 && noResults.length === 0 && Date.now() < until) {
+      if (editor().selectedImage?.path !== path) return { state: 'superseded', noResults };
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    const missing = missingAiResults(ids);
+    if (missing === 0) return { state: 'ready', noResults };
+    return { state: noResults.length ? 'failed' : 'pending', missing, noResults };
+  } finally {
+    stopListening();
+  }
+};
+
+const applyPreset = async ({ id, name, intensity, expectedRevision }: Args, deadline?: number) => {
   const image = requireReadyImage();
   checkRevision(expectedRevision);
   const presets = flattenPresets(await invoke<PresetItem[]>(Invokes.LoadPresets));
@@ -834,13 +897,18 @@ const applyPreset = async ({ id, name, intensity, expectedRevision }: Args) => {
   }
   const label = `preset ${preset.name}${amount === 100 ? '' : ` ${amount}%`}`;
   const changed = commit(agentLabel(label), (adjustments) => ({ ...adjustments, ...patch }));
+  // AI masks of the preset carry the results of the photo it was made on: regenerate them here.
+  const aiMasks = hasAiSubMasks(patch.masks, true)
+    ? await resolvePresetAiMasks(preset.adjustments.masks || [], image.path, deadline)
+    : null;
   return {
     path: image.path,
     preset: { id: preset.id, name: preset.name },
     intensity: amount,
     changed,
     keys: Object.keys(patch),
-    aiMasksNeedResults: hasAiSubMasks(patch.masks, true),
+    aiMasks,
+    aiMasksNeedResults: aiMasks !== null && aiMasks.state !== 'ready',
     revision,
     history: historyInfo(),
   };
@@ -951,7 +1019,13 @@ const exportCancel = async () => {
 
 // ------------------------------------------------------------------------------------------------
 
-export async function handleAgentRequest(deps: AgentDeps, action: string, args: Args = {}): Promise<unknown> {
+export async function handleAgentRequest(
+  deps: AgentDeps,
+  action: string,
+  args: Args = {},
+  /** Epoch ms when Rust gives up waiting: long actions stop (or report) before it. */
+  deadline?: number,
+): Promise<unknown> {
   switch (action) {
     case 'status':
       return status();
@@ -960,9 +1034,9 @@ export async function handleAgentRequest(deps: AgentDeps, action: string, args: 
     case 'flush':
       return flushSave();
     case 'open_folder':
-      return openFolder(deps, args);
+      return openFolder(deps, args, deadline);
     case 'open_image':
-      return openImage(deps, args);
+      return openImage(deps, args, deadline);
     case 'set_metadata':
       return setMetadata(args);
     case 'get_adjustments':
@@ -982,13 +1056,13 @@ export async function handleAgentRequest(deps: AgentDeps, action: string, args: 
     case 'list_masks':
       return listMasks();
     case 'create_ai_mask':
-      return createAiMask(deps, args);
+      return createAiMask(args, deadline);
     case 'update_mask':
       return updateMask(args);
     case 'delete_mask':
       return deleteMask(args);
     case 'apply_preset':
-      return applyPreset(args);
+      return applyPreset(args, deadline);
     case 'apply_lut':
       return applyLut(args);
     case 'export':

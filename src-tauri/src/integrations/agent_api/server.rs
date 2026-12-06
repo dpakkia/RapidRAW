@@ -208,7 +208,7 @@ pub fn bridge_error(e: BridgeError) -> HttpResponse {
                 "unknown_action" => 501,
                 "ai_unavailable" => 503,
                 "ai_failed" | "export_failed" | "render_failed" => 502,
-                "load_timeout" => 504,
+                "load_timeout" | "ai_timeout" => 504,
                 _ => 500,
             };
             error(status, &code, &message)

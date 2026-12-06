@@ -209,7 +209,8 @@ async fn route(ctx: &Ctx, method: &str, path: &str, args: &Args) -> Result<Route
                     ctx,
                     "apply_preset",
                     json!({ "id": id, "name": name, "intensity": intensity, "expectedRevision": revision }),
-                    EDIT,
+                    // AI masks of the preset are regenerated; the window answers before this.
+                    AI_MASK,
                 )
                 .await?,
             )

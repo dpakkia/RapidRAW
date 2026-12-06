@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { emit, listen } from '@tauri-apps/api/event';
 
-import { useAiMasking } from './useAiMasking';
 import { AgentDeps, AgentError, handleAgentRequest, onModelDownload, startRevisionTracking } from '../agentApi/bridge';
 
 // Bridge for the local agent API (src-tauri/src/integrations/agent_api). The Rust server emits
@@ -20,22 +19,9 @@ interface AgentRequest {
   deadline?: number;
 }
 
-type Navigation = Pick<AgentDeps, 'handleImageSelect' | 'handleSelectSubfolder'>;
-
-export function useAgentApiBridge(navigation: Navigation) {
-  const { handleGenerateAiSkyMask, handleGenerateAiForegroundMask, handleGenerateAiTextMask, handleGenerateAiMask } =
-    useAiMasking();
-
+export function useAgentApiBridge(navigation: AgentDeps) {
   const depsRef = useRef<AgentDeps | null>(null);
-  depsRef.current = {
-    ...navigation,
-    ai: {
-      sky: handleGenerateAiSkyMask,
-      foreground: handleGenerateAiForegroundMask,
-      text: handleGenerateAiTextMask,
-      subject: handleGenerateAiMask,
-    },
-  };
+  depsRef.current = navigation;
 
   useEffect(() => {
     const stopRevision = startRevisionTracking();
@@ -49,7 +35,7 @@ export function useAgentApiBridge(navigation: Navigation) {
           return;
         }
         try {
-          response = { id, ok: true, data: await handleAgentRequest(depsRef.current!, action, args) };
+          response = { id, ok: true, data: await handleAgentRequest(depsRef.current!, action, args, deadline) };
         } catch (err) {
           const error =
             err instanceof AgentError

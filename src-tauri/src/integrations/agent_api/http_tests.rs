@@ -395,6 +395,8 @@ async fn frontend_errors_map_to_http_status() {
         ("not_found", 404),
         ("ai_unavailable", 503),
         ("ai_failed", 502),
+        ("ai_timeout", 504),
+        ("load_timeout", 504),
         ("something_else", 500),
     ];
     for (code, status) in cases {
